@@ -328,3 +328,98 @@ test('chained git branch, checkout -b, switch, and branch -d preserve synchronou
   assert.ok(!res2.outputLines.some((l) => l.includes('feature-y') && l.startsWith('  ')));
 });
 
+test('git grep -n -i -E and git grep -l | xargs sed -i (Linux and macOS) work end-to-end', async () => {
+  const initialFiles: Record<string, VFile> = {
+    'README.md': makeFile(
+      'README.md',
+      '# SimpleTube\nRepo: https://github.com/samyak2403/Simple-Tube\nClone samyak2403/Simple-Tube today.\n'
+    ),
+    'app/build.gradle.kts': makeFile(
+      'app/build.gradle.kts',
+      '// package by samyak2403\nval repo = "https://github.com/samyak2403/Simple-Tube"\n'
+    ),
+    'docs/My Notes.txt': makeFile(
+      'docs/My Notes.txt',
+      'See samyak2403/Simple-Tube for simple-tube releases.\n'
+    ),
+    'unrelated.txt': makeFile('unrelated.txt', 'nothing to change here\n'),
+  };
+
+  const ctx = makeContext(initialFiles);
+
+  // 1. git grep -n -i -E searches across nested tracked files automatically
+  const grepRes = await executeShellCommandLine(
+    'git grep -n -i -E "samyak2403|simple-tube|simpletube" # inline comment',
+    ctx
+  );
+  assert.equal(grepRes.exitCode, 0);
+  assert.ok(grepRes.outputLines.includes('README.md:1:# SimpleTube'));
+  assert.ok(
+    grepRes.outputLines.includes('README.md:2:Repo: https://github.com/samyak2403/Simple-Tube')
+  );
+  assert.ok(grepRes.outputLines.includes('app/build.gradle.kts:1:// package by samyak2403'));
+  assert.ok(
+    grepRes.outputLines.includes('docs/My Notes.txt:1:See samyak2403/Simple-Tube for simple-tube releases.')
+  );
+  assert.ok(!grepRes.outputLines.some((l) => l.startsWith('unrelated.txt')));
+
+  // 2. Linux / Git Bash: git grep -l ... | xargs sed -i 's|...|...|g'
+  const linuxRes = await executeShellCommandLine(
+    "git grep -l \"samyak2403/Simple-Tube\" | xargs sed -i 's|samyak2403/Simple-Tube|gumlaybeg/NimbleTune|g'",
+    ctx
+  );
+  assert.equal(linuxRes.exitCode, 0);
+  assert.equal(linuxRes.filesChanged, true);
+  assert.equal(
+    linuxRes.nextFiles['README.md'].content,
+    '# SimpleTube\nRepo: https://github.com/gumlaybeg/NimbleTune\nClone gumlaybeg/NimbleTune today.\n'
+  );
+  assert.equal(
+    linuxRes.nextFiles['app/build.gradle.kts'].content,
+    '// package by samyak2403\nval repo = "https://github.com/gumlaybeg/NimbleTune"\n'
+  );
+  assert.equal(
+    linuxRes.nextFiles['docs/My Notes.txt'].content,
+    'See gumlaybeg/NimbleTune for simple-tube releases.\n'
+  );
+  assert.equal(linuxRes.nextFiles['unrelated.txt'].content, 'nothing to change here\n');
+
+  // 3. macOS: git grep -l ... | xargs sed -i '' 's|...|...|g'
+  const macRes = await executeShellCommandLine(
+    "git grep -l \"samyak2403/Simple-Tube\" | xargs sed -i '' 's|samyak2403/Simple-Tube|gumlaybeg/NimbleTune|g'",
+    makeContext(initialFiles)
+  );
+  assert.equal(macRes.exitCode, 0);
+  assert.equal(macRes.filesChanged, true);
+  assert.equal(
+    macRes.nextFiles['README.md'].content,
+    '# SimpleTube\nRepo: https://github.com/gumlaybeg/NimbleTune\nClone gumlaybeg/NimbleTune today.\n'
+  );
+  assert.equal(
+    macRes.nextFiles['app/build.gradle.kts'].content,
+    '// package by samyak2403\nval repo = "https://github.com/gumlaybeg/NimbleTune"\n'
+  );
+
+  // 4. Empty match pipeline exits cleanly with no errors
+  const emptyPipe = await executeShellCommandLine(
+    "git grep -l \"nonexistent-token-xyz\" | xargs sed -i '' 's|foo|bar|g'",
+    ctx
+  );
+  assert.equal(emptyPipe.exitCode, 0);
+  assert.equal(emptyPipe.filesChanged, false);
+});
+
+test('sed supports -E capture groups, escaped delimiters, and -i.bak backups', async () => {
+  const ctx = makeContext({
+    'links.txt': makeFile('links.txt', 'https://example.com/a/b\n'),
+  });
+
+  const res = await executeShellCommandLine(
+    "sed -i.bak -E 's|https://([^/]+)/a/b|https://\\1/c\\/d|g' links.txt",
+    ctx
+  );
+  assert.equal(res.exitCode, 0);
+  assert.equal(res.filesChanged, true);
+  assert.equal(res.nextFiles['links.txt'].content, 'https://example.com/c/d\n');
+  assert.equal(res.nextFiles['links.txt.bak']?.content, 'https://example.com/a/b\n');
+});

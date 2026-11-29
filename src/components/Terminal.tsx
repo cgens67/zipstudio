@@ -576,6 +576,15 @@ export function Terminal({
                   }
                   setInputVal(e.target.value);
                 }}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData?.getData('text');
+                  if (pasted && /[\r\n]/.test(pasted)) {
+                    e.preventDefault();
+                    if (!isRunningCmd) {
+                      executeCommand(pasted);
+                    }
+                  }
+                }}
                 onKeyDown={handleKeyDown}
                 placeholder={isRunningCmd ? 'Running...' : t.typeCommandPrompt}
                 disabled={isRunningCmd}

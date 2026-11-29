@@ -281,8 +281,8 @@ function tokenizeShellLine(line: string, env: Record<string, string>): RawToken[
     while (i < n && /\s/.test(line[i])) i++;
     if (i >= n) break;
 
-    // Comment
-    if (line[i] === '#' && tokens.length === 0) break;
+    // Comment (starts with # at any token boundary)
+    if (line[i] === '#') break;
 
     // Ignore 2>&1 noise cleanly
     if (line.slice(i, i + 4) === '2>&1') {
@@ -794,6 +794,238 @@ async function runSingleCommand(
     return { texts, err: errors.length > 0 ? errors.join('\n') : undefined };
   };
 
+  const executeGrep = (
+    grepArgs: string[],
+    opts: { defaultRecursive: boolean; forceFilename: boolean }
+  ): SingleCmdResult => {
+    let ignoreCase = false;
+    let lineNumbers = false;
+    let recursive = opts.defaultRecursive;
+    let invert = false;
+    let countOnly = false;
+    let filesWithMatches = false;
+    let extendedRegex = true;
+    let wholeWord = false;
+    let noFilename = false;
+    let forceFilename = opts.forceFilename;
+    let quiet = false;
+    const explicitPatterns: string[] = [];
+    const includeGlobs: RegExp[] = [];
+    const excludeGlobs: RegExp[] = [];
+    const positional: string[] = [];
+    const postDashPaths: string[] = [];
+    let afterDashDash = false;
+
+    for (let i = 0; i < grepArgs.length; i++) {
+      const a = grepArgs[i];
+      if (afterDashDash) {
+        postDashPaths.push(a);
+        continue;
+      }
+      if (a === '--') {
+        afterDashDash = true;
+        continue;
+      }
+      if (a === '--or' || a === '--no-index') {
+        continue;
+      } else if (a === '-e' && grepArgs[i + 1] !== undefined) {
+        explicitPatterns.push(grepArgs[++i]);
+      } else if (a.startsWith('-e') && a.length > 2) {
+        explicitPatterns.push(a.slice(2));
+      } else if (a === '--regexp' && grepArgs[i + 1] !== undefined) {
+        explicitPatterns.push(grepArgs[++i]);
+      } else if (a.startsWith('--regexp=')) {
+        explicitPatterns.push(a.slice(9));
+      } else if (a.startsWith('--include=')) {
+        includeGlobs.push(globToRegex(a.slice(10), true));
+      } else if (a === '--include' && grepArgs[i + 1]) {
+        includeGlobs.push(globToRegex(grepArgs[++i], true));
+      } else if (a.startsWith('--exclude=')) {
+        excludeGlobs.push(globToRegex(a.slice(10), true));
+      } else if (a === '--exclude' && grepArgs[i + 1]) {
+        excludeGlobs.push(globToRegex(grepArgs[++i], true));
+      } else if (a === '--line-number') {
+        lineNumbers = true;
+      } else if (a === '--ignore-case') {
+        ignoreCase = true;
+      } else if (a === '--extended-regexp') {
+        extendedRegex = true;
+      } else if (a === '--fixed-strings') {
+        extendedRegex = false;
+      } else if (a === '--word-regexp') {
+        wholeWord = true;
+      } else if (a === '--invert-match') {
+        invert = true;
+      } else if (a === '--count') {
+        countOnly = true;
+      } else if (a === '--files-with-matches' || a === '--name-only') {
+        filesWithMatches = true;
+      } else if (a === '--no-filename') {
+        noFilename = true;
+      } else if (a === '--with-filename') {
+        forceFilename = true;
+      } else if (a === '--recursive') {
+        recursive = true;
+      } else if (a === '--quiet' || a === '--silent') {
+        quiet = true;
+      } else if (a.startsWith('-') && a.length > 1) {
+        if (a.includes('i')) ignoreCase = true;
+        if (a.includes('n')) lineNumbers = true;
+        if (a.includes('r') || a.includes('R')) recursive = true;
+        if (a.includes('v')) invert = true;
+        if (a.includes('c')) countOnly = true;
+        if (a.includes('l')) filesWithMatches = true;
+        if (a.includes('F')) extendedRegex = false;
+        if (a.includes('E')) extendedRegex = true;
+        if (a.includes('w')) wholeWord = true;
+        if (a.includes('h')) noFilename = true;
+        if (a.includes('H')) forceFilename = true;
+        if (a.includes('q')) quiet = true;
+      } else {
+        positional.push(a);
+      }
+    }
+
+    const patternsToUse =
+      explicitPatterns.length > 0
+        ? explicitPatterns
+        : positional[0] !== undefined
+        ? [positional[0]]
+        : [];
+    if (patternsToUse.length === 0) {
+      return fail(`${opts.defaultRecursive ? 'git grep' : 'grep'}: missing search pattern`);
+    }
+
+    const targetPaths = [
+      ...(explicitPatterns.length > 0 ? positional : positional.slice(1)),
+      ...postDashPaths,
+    ];
+
+    let regex: RegExp;
+    try {
+      const alts = patternsToUse.map((p) => {
+        const base = extendedRegex ? p : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return wholeWord ? `\\b(?:${base})\\b` : `(?:${base})`;
+      });
+      regex = new RegExp(alts.join('|'), ignoreCase ? 'i' : '');
+    } catch (e: any) {
+      return fail(`${opts.defaultRecursive ? 'git grep' : 'grep'}: invalid pattern: ${e.message}`);
+    }
+
+    const matchesFileFilter = (filePath: string): boolean => {
+      const name = getFileName(filePath);
+      if (includeGlobs.length > 0 && !includeGlobs.some((r) => r.test(name) || r.test(filePath))) {
+        return false;
+      }
+      if (excludeGlobs.length > 0 && excludeGlobs.some((r) => r.test(name) || r.test(filePath))) {
+        return false;
+      }
+      return true;
+    };
+
+    const candidates: Array<{ label: string; content: string }> = [];
+    const seenLabels = new Set<string>();
+
+    const pushCandidate = (label: string, content: string) => {
+      if (seenLabels.has(label)) return;
+      seenLabels.add(label);
+      candidates.push({ label, content });
+    };
+
+    if (targetPaths.length === 0) {
+      if (stdin !== null && !opts.defaultRecursive) {
+        candidates.push({ label: '', content: stdin });
+      } else if (recursive) {
+        const prefix = rt.cwd ? `${rt.cwd}/` : '';
+        for (const k of Object.keys(workingFiles).sort()) {
+          const f = workingFiles[k];
+          if (k.startsWith(prefix) && !f.isBinary && !f.content.startsWith('data:') && matchesFileFilter(k)) {
+            pushCandidate(k, f.content);
+          }
+        }
+      } else {
+        return fail('grep: missing file operand (use -r or pipe stdin)');
+      }
+    } else {
+      for (const tp of targetPaths) {
+        if (tp.includes('*') || tp.includes('?')) {
+          const resolvedGlob = resolveVirtualPath(rt.cwd, tp);
+          const fullRegex = globToRegex(resolvedGlob, false, true);
+          const nameRegex = !tp.includes('/') ? globToRegex(tp, false, false) : null;
+          const prefix = rt.cwd ? `${rt.cwd}/` : '';
+          for (const k of Object.keys(workingFiles).sort()) {
+            const gf = workingFiles[k];
+            if (gf.isBinary || gf.content.startsWith('data:') || !matchesFileFilter(k)) continue;
+            if (prefix && !k.startsWith(prefix)) continue;
+            const fileName = getFileName(k);
+            if (fullRegex.test(k) || (nameRegex && nameRegex.test(fileName))) {
+              pushCandidate(k, gf.content);
+            }
+          }
+          continue;
+        }
+
+        const resolved = resolveVirtualPath(rt.cwd, tp);
+        const f = workingFiles[resolved];
+        if (f) {
+          if (!f.isBinary && !f.content.startsWith('data:') && matchesFileFilter(resolved)) {
+            pushCandidate(resolved, f.content);
+          }
+        } else if (virtualDirExists(workingFiles, resolved)) {
+          if (!recursive) {
+            return fail(`grep: ${tp}: Is a directory (use -r)`);
+          }
+          const prefix = resolved ? `${resolved}/` : '';
+          for (const k of Object.keys(workingFiles).sort()) {
+            const df = workingFiles[k];
+            if (k.startsWith(prefix) && !df.isBinary && !df.content.startsWith('data:') && matchesFileFilter(k)) {
+              pushCandidate(k, df.content);
+            }
+          }
+        } else {
+          return fail(`${opts.defaultRecursive ? 'git grep' : 'grep'}: ${tp}: No such file or directory`);
+        }
+      }
+    }
+
+    const showPrefix = !noFilename && (forceFilename || candidates.length > 1 || recursive);
+    const matches: string[] = [];
+    let totalMatches = 0;
+
+    for (const item of candidates) {
+      const lines = item.content.split('\n');
+      let fileCount = 0;
+      for (let idx = 0; idx < lines.length; idx++) {
+        const line = lines[idx];
+        const isMatch = regex.test(line);
+        if (invert ? !isMatch : isMatch) {
+          fileCount++;
+          totalMatches++;
+          if (quiet) return ok('');
+          if (filesWithMatches) {
+            matches.push(item.label || '(standard input)');
+            break;
+          }
+          if (!countOnly) {
+            const prefixParts: string[] = [];
+            if (showPrefix && item.label) prefixParts.push(item.label);
+            if (lineNumbers) prefixParts.push(String(idx + 1));
+            matches.push(prefixParts.length > 0 ? `${prefixParts.join(':')}:${line}` : line);
+          }
+        }
+      }
+      if (countOnly && !filesWithMatches) {
+        matches.push(showPrefix && item.label ? `${item.label}:${fileCount}` : String(fileCount));
+      }
+    }
+
+    if (totalMatches === 0 && !countOnly) {
+      return fail('', 1, '');
+    }
+    const maxOutput = filesWithMatches ? 5000 : 1000;
+    return ok(matches.slice(0, maxOutput).join('\n'));
+  };
+
   switch (cmd) {
     case 'help': {
       const topic = args[0]?.toLowerCase();
@@ -802,6 +1034,7 @@ async function runSingleCommand(
           [
             'Git commands:',
             '  git status [-s]                   Show working tree status and changed files',
+            '  git grep [-n -i -E -l -w] <pat>   Search tracked workspace files',
             '  git diff [file] [--stat]          Show unified line-by-line diff against baseline',
             '  git branch [-a|-v|name|-d name]   List, create, or delete branches',
             '  git checkout [-b] <branch|file>   Switch/create branch or revert <file>',
@@ -828,8 +1061,8 @@ async function runSingleCommand(
           '    zip [-r] <out.zip> <paths...>, unzip [-l] <in.zip> [-d dir],',
           '    cat [-n], head [-n|-c], tail [-n|-c], grep [-r -n -i -w -v -c -l -E],',
           '    find [-name -iname -path -type -maxdepth -empty], wc [-l -w -c],',
-          '    sort [-r -u -n], uniq [-c -d], cut -d<sep> -f<list>, tr, sed,',
-          '    diff [-u -i -w -q -r], jq, base64 [-d], xargs, tee [-a]',
+          '    sort [-r -u -n], uniq [-c -d], cut -d<sep> -f<list>, tr, sed [-i] [-E] [-e],',
+          '    diff [-u -i -w -q -r], jq, base64 [-d], xargs [-0 -I -n -r], tee [-a]',
           '  Shell & Utilities:',
           '    echo [-n -e], printf, basename, dirname, realpath, export, env, unset,',
           '    which, whoami, uname, date, history [-c], node [-e code | file.js], clear',
@@ -1367,167 +1600,8 @@ async function runSingleCommand(
       return err ? fail(err, 1, rows.join('\n')) : ok(rows.join('\n'));
     }
 
-    case 'grep': {
-      let ignoreCase = false;
-      let lineNumbers = false;
-      let recursive = false;
-      let invert = false;
-      let countOnly = false;
-      let filesWithMatches = false;
-      let extendedRegex = true;
-      let wholeWord = false;
-      let noFilename = false;
-      let quiet = false;
-      const explicitPatterns: string[] = [];
-      const includeGlobs: RegExp[] = [];
-      const excludeGlobs: RegExp[] = [];
-      const positional: string[] = [];
-
-      for (let i = 0; i < args.length; i++) {
-        const a = args[i];
-        if (a === '-e' && args[i + 1] !== undefined) {
-          explicitPatterns.push(args[++i]);
-        } else if (a.startsWith('-e') && a.length > 2) {
-          explicitPatterns.push(a.slice(2));
-        } else if (a.startsWith('--include=')) {
-          includeGlobs.push(globToRegex(a.slice(10), true));
-        } else if (a === '--include' && args[i + 1]) {
-          includeGlobs.push(globToRegex(args[++i], true));
-        } else if (a.startsWith('--exclude=')) {
-          excludeGlobs.push(globToRegex(a.slice(10), true));
-        } else if (a === '--exclude' && args[i + 1]) {
-          excludeGlobs.push(globToRegex(args[++i], true));
-        } else if (a.startsWith('-') && a.length > 1 && a !== '--') {
-          if (a.includes('i')) ignoreCase = true;
-          if (a.includes('n')) lineNumbers = true;
-          if (a.includes('r') || a.includes('R')) recursive = true;
-          if (a.includes('v')) invert = true;
-          if (a.includes('c')) countOnly = true;
-          if (a.includes('l')) filesWithMatches = true;
-          if (a.includes('F')) extendedRegex = false;
-          if (a.includes('w')) wholeWord = true;
-          if (a.includes('h')) noFilename = true;
-          if (a.includes('q')) quiet = true;
-        } else if (a !== '--') {
-          positional.push(a);
-        }
-      }
-
-      const patternsToUse = explicitPatterns.length > 0
-        ? explicitPatterns
-        : positional[0]
-        ? [positional[0]]
-        : [];
-      if (patternsToUse.length === 0) return fail('grep: missing search pattern');
-
-      const targetPaths = explicitPatterns.length > 0 ? positional : positional.slice(1);
-
-      let regex: RegExp;
-      try {
-        const alts = patternsToUse.map((p) => {
-          const base = extendedRegex ? p : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          return wholeWord ? `\\b(?:${base})\\b` : `(?:${base})`;
-        });
-        regex = new RegExp(alts.join('|'), ignoreCase ? 'i' : '');
-      } catch (e: any) {
-        return fail(`grep: invalid pattern: ${e.message}`);
-      }
-
-      const matchesFileFilter = (filePath: string): boolean => {
-        const name = getFileName(filePath);
-        if (includeGlobs.length > 0 && !includeGlobs.some((r) => r.test(name) || r.test(filePath))) {
-          return false;
-        }
-        if (excludeGlobs.length > 0 && excludeGlobs.some((r) => r.test(name) || r.test(filePath))) {
-          return false;
-        }
-        return true;
-      };
-
-      const candidates: Array<{ label: string; content: string }> = [];
-      const seenLabels = new Set<string>();
-
-      const pushCandidate = (label: string, content: string) => {
-        if (seenLabels.has(label)) return;
-        seenLabels.add(label);
-        candidates.push({ label, content });
-      };
-
-      if (targetPaths.length === 0) {
-        if (stdin !== null) {
-          candidates.push({ label: '', content: stdin });
-        } else if (recursive) {
-          const prefix = rt.cwd ? `${rt.cwd}/` : '';
-          for (const k of Object.keys(workingFiles).sort()) {
-            const f = workingFiles[k];
-            if (k.startsWith(prefix) && !f.isBinary && !f.content.startsWith('data:') && matchesFileFilter(k)) {
-              pushCandidate(k, f.content);
-            }
-          }
-        } else {
-          return fail('grep: missing file operand (use -r or pipe stdin)');
-        }
-      } else {
-        for (const tp of targetPaths) {
-          const resolved = resolveVirtualPath(rt.cwd, tp);
-          const f = workingFiles[resolved];
-          if (f) {
-            if (!f.isBinary && !f.content.startsWith('data:') && matchesFileFilter(resolved)) {
-              pushCandidate(resolved, f.content);
-            }
-          } else if (virtualDirExists(workingFiles, resolved)) {
-            if (!recursive) {
-              return fail(`grep: ${tp}: Is a directory (use -r)`);
-            }
-            const prefix = resolved ? `${resolved}/` : '';
-            for (const k of Object.keys(workingFiles).sort()) {
-              const df = workingFiles[k];
-              if (k.startsWith(prefix) && !df.isBinary && !df.content.startsWith('data:') && matchesFileFilter(k)) {
-                pushCandidate(k, df.content);
-              }
-            }
-          } else {
-            return fail(`grep: ${tp}: No such file or directory`);
-          }
-        }
-      }
-
-      const showPrefix = !noFilename && (candidates.length > 1 || recursive);
-      const matches: string[] = [];
-      let totalMatches = 0;
-
-      for (const item of candidates) {
-        const lines = item.content.split('\n');
-        let fileCount = 0;
-        for (let idx = 0; idx < lines.length; idx++) {
-          const line = lines[idx];
-          const isMatch = regex.test(line);
-          if (invert ? !isMatch : isMatch) {
-            fileCount++;
-            totalMatches++;
-            if (quiet) return ok('');
-            if (filesWithMatches) {
-              matches.push(item.label || '(standard input)');
-              break;
-            }
-            if (!countOnly) {
-              const prefixParts: string[] = [];
-              if (showPrefix && item.label) prefixParts.push(item.label);
-              if (lineNumbers) prefixParts.push(String(idx + 1));
-              matches.push(prefixParts.length > 0 ? `${prefixParts.join(':')}:${line}` : line);
-            }
-          }
-        }
-        if (countOnly && !filesWithMatches) {
-          matches.push(showPrefix && item.label ? `${item.label}:${fileCount}` : String(fileCount));
-        }
-      }
-
-      if (totalMatches === 0 && !countOnly) {
-        return fail('', 1, '');
-      }
-      return ok(matches.slice(0, 500).join('\n'));
-    }
+    case 'grep':
+      return executeGrep(args, { defaultRecursive: false, forceFilename: false });
 
     case 'find': {
       const startArgs: string[] = [];
@@ -1749,30 +1823,280 @@ async function runSingleCommand(
     }
 
     case 'sed': {
-      const exprArg = args.find((a) => !a.startsWith('-'));
-      const fileArgs = args.filter((a) => a !== exprArg && !a.startsWith('-'));
-      if (!exprArg) return fail('sed: missing script expression');
+      let inPlace = false;
+      let backupExt: string | null = null;
+      let extendedRegex = false;
+      let quiet = false;
+      const expressions: string[] = [];
+      const rawNonFlagArgs: string[] = [];
+      let afterDashDash = false;
 
-      // Support s/pat/rep/[gi] with arbitrary delimiter
-      const delim = exprArg[1];
-      if (!exprArg.startsWith('s') || !delim) {
-        return fail(`sed: unsupported expression '${exprArg}' (use s/pattern/replacement/g)`);
+      const looksLikeSedExpr = (val: string): boolean => {
+        if (!val || val.length < 4) return false;
+        if (val.startsWith('s') && val[1] && !/[A-Za-z0-9]/.test(val[1])) {
+          return true;
+        }
+        return /^\/\S+\/d$/.test(val);
+      };
+
+      for (let i = 0; i < args.length; i++) {
+        const a = args[i];
+        if (afterDashDash) {
+          rawNonFlagArgs.push(a);
+          continue;
+        }
+        if (a === '--') {
+          afterDashDash = true;
+          continue;
+        }
+        if (a === '-e' && args[i + 1] !== undefined) {
+          expressions.push(args[++i]);
+        } else if (a.startsWith('-e') && a.length > 2) {
+          expressions.push(a.slice(2));
+        } else if (a === '-i') {
+          inPlace = true;
+          const next = args[i + 1];
+          if (next === '') {
+            // macOS `sed -i ''` empty backup extension
+            backupExt = '';
+            i++;
+          } else if (
+            next !== undefined &&
+            next.startsWith('.') &&
+            !looksLikeSedExpr(next) &&
+            args[i + 2] !== undefined
+          ) {
+            backupExt = next;
+            i++;
+          }
+        } else if (a.startsWith('-i') && a.length > 2) {
+          inPlace = true;
+          backupExt = a.slice(2);
+        } else if (a === '--in-place') {
+          inPlace = true;
+        } else if (a.startsWith('--in-place=')) {
+          inPlace = true;
+          backupExt = a.slice(11);
+        } else if (a === '-E' || a === '-r' || a === '--regexp-extended') {
+          extendedRegex = true;
+        } else if (a === '-n' || a === '--quiet' || a === '--silent') {
+          quiet = true;
+        } else if (a.startsWith('-') && a.length > 1) {
+          let consumedNext = false;
+          for (let fIdx = 1; fIdx < a.length; fIdx++) {
+            const flag = a[fIdx];
+            if (flag === 'i') {
+              inPlace = true;
+              const rest = a.slice(fIdx + 1);
+              if (rest.length > 0 && rest.startsWith('.')) {
+                backupExt = rest;
+                break;
+              }
+              if (fIdx === a.length - 1 && args[i + 1] === '') {
+                backupExt = '';
+                consumedNext = true;
+              }
+            } else if (flag === 'E' || flag === 'r') {
+              extendedRegex = true;
+            } else if (flag === 'n') {
+              quiet = true;
+            }
+          }
+          if (consumedNext) i++;
+        } else {
+          rawNonFlagArgs.push(a);
+        }
       }
-      const parts = exprArg.slice(2).split(delim);
-      const pat = parts[0] || '';
-      const rep = parts[1] ?? '';
-      const flags = parts[2] || '';
-      let regex: RegExp;
-      try {
-        regex = new RegExp(pat, flags.replace(/[^gi]/g, ''));
-      } catch (e: any) {
-        return fail(`sed: invalid regex: ${e.message}`);
+
+      const fileArgs = [...rawNonFlagArgs];
+      if (expressions.length === 0) {
+        const firstExpr = fileArgs.shift();
+        if (!firstExpr) return fail('sed: missing script expression');
+        expressions.push(firstExpr);
+      }
+
+      type SedAction =
+        | { kind: 'sub'; regex: RegExp; rep: string; printMatch: boolean }
+        | { kind: 'delete'; regex: RegExp };
+
+      const splitSedEscaped = (body: string, delim: string): string[] => {
+        const parts: string[] = [];
+        let cur = '';
+        for (let i = 0; i < body.length; i++) {
+          const ch = body[i];
+          if (ch === '\\' && i + 1 < body.length) {
+            const next = body[i + 1];
+            if (next === delim) {
+              cur += delim;
+              i++;
+              continue;
+            }
+            cur += ch + next;
+            i++;
+            continue;
+          }
+          if (ch === delim) {
+            parts.push(cur);
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+        parts.push(cur);
+        return parts;
+      };
+
+      const expandSedRep = (repTemplate: string, matchStr: string, groups: string[]): string => {
+        let out = '';
+        for (let i = 0; i < repTemplate.length; i++) {
+          const ch = repTemplate[i];
+          if (ch === '\\' && i + 1 < repTemplate.length) {
+            const next = repTemplate[i + 1];
+            if (next >= '1' && next <= '9') {
+              out += groups[parseInt(next, 10) - 1] ?? '';
+              i++;
+              continue;
+            }
+            if (next === 'n') {
+              out += '\n';
+              i++;
+              continue;
+            }
+            if (next === 't') {
+              out += '\t';
+              i++;
+              continue;
+            }
+            out += next;
+            i++;
+            continue;
+          }
+          if (ch === '&') {
+            out += matchStr;
+          } else {
+            out += ch;
+          }
+        }
+        return out;
+      };
+
+      const normalizeSedPattern = (pat: string): string => {
+        if (extendedRegex) return pat;
+        // Translate basic BRE escaped grouping/quantifiers cleanly to JS regex
+        return pat
+          .replace(/\\([+?|()])/g, '$1');
+      };
+
+      const actions: SedAction[] = [];
+      for (const expr of expressions) {
+        const trimmedExpr = expr.trim();
+        if (trimmedExpr.startsWith('s') && trimmedExpr.length >= 2) {
+          const delim = trimmedExpr[1];
+          const parts = splitSedEscaped(trimmedExpr.slice(2), delim);
+          if (parts.length < 2) {
+            return fail(`sed: unterminated \`s' command: '${expr}'`);
+          }
+          const pat = normalizeSedPattern(parts[0] || '');
+          const rep = parts[1] ?? '';
+          const rawFlags = parts[2] || '';
+          const regexFlags =
+            (rawFlags.includes('g') ? 'g' : '') +
+            (rawFlags.toLowerCase().includes('i') ? 'i' : '');
+          const printMatch = rawFlags.includes('p');
+          try {
+            actions.push({ kind: 'sub', regex: new RegExp(pat, regexFlags), rep, printMatch });
+          } catch (e: any) {
+            return fail(`sed: invalid regex: ${e.message}`);
+          }
+        } else if (/^\/(?:\\.|[^/])+\/d$/.test(trimmedExpr)) {
+          const inner = trimmedExpr.slice(1, -2);
+          try {
+            actions.push({ kind: 'delete', regex: new RegExp(normalizeSedPattern(inner)) });
+          } catch (e: any) {
+            return fail(`sed: invalid regex: ${e.message}`);
+          }
+        } else {
+          return fail(`sed: unsupported expression '${expr}' (use s|pattern|replacement|g)`);
+        }
+      }
+
+      const transformText = (inputText: string): string => {
+        const hadTrailingNewline = inputText.endsWith('\n');
+        const body = hadTrailingNewline ? inputText.slice(0, -1) : inputText;
+        const lines = body === '' && !hadTrailingNewline ? [] : body.split('\n');
+        const outLines: string[] = [];
+
+        for (const origLine of lines) {
+          let line = origLine;
+          let deleted = false;
+          let matchedPrint = false;
+
+          for (const act of actions) {
+            if (act.kind === 'delete') {
+              act.regex.lastIndex = 0;
+              if (act.regex.test(line)) {
+                deleted = true;
+                break;
+              }
+            } else {
+              act.regex.lastIndex = 0;
+              if (act.regex.test(line)) {
+                act.regex.lastIndex = 0;
+                line = line.replace(act.regex, (...cbArgs) => {
+                  const fullMatch = String(cbArgs[0]);
+                  const capGroups = cbArgs.slice(1, -2).map((g) => (g === undefined ? '' : String(g)));
+                  return expandSedRep(act.rep, fullMatch, capGroups);
+                });
+                if (act.printMatch) matchedPrint = true;
+              }
+            }
+          }
+
+          if (deleted) continue;
+          if (!quiet) {
+            outLines.push(line);
+          }
+          if (matchedPrint) {
+            outLines.push(line);
+          }
+        }
+
+        if (outLines.length === 0) return '';
+        return hadTrailingNewline ? `${outLines.join('\n')}\n` : outLines.join('\n');
+      };
+
+      if (inPlace) {
+        if (fileArgs.length === 0) {
+          return fail('sed: -i requires at least one input file');
+        }
+        for (const arg of fileArgs) {
+          const resolved = resolveVirtualPath(rt.cwd, arg);
+          const f = workingFiles[resolved];
+          if (!f) {
+            if (virtualDirExists(workingFiles, resolved)) {
+              return fail(`sed: couldn't edit ${arg}: not a regular file`);
+            }
+            return fail(`sed: can't read ${arg}: No such file or directory`);
+          }
+          if (f.isBinary || f.content.startsWith('data:')) continue;
+          const updated = transformText(f.content);
+          if (backupExt) {
+            const bakPath = `${resolved}${backupExt}`;
+            workingFiles[bakPath] = makeTextFile(bakPath, f.content);
+            filesChanged = true;
+          }
+          if (updated !== f.content) {
+            workingFiles[resolved] = makeTextFile(resolved, updated);
+            filesChanged = true;
+          }
+        }
+        return ok('');
       }
 
       const { texts, err } = readTextSources(fileArgs, 'sed');
       if (err && texts.length === 0) return fail(err);
-      const transformed = texts.map((t) => t.content.replace(regex, rep)).join('');
-      return ok(transformed);
+      const transformed = texts.map((t) => transformText(t.content)).join('');
+      return err ? fail(err, 1, transformed) : ok(transformed);
     }
 
     case 'diff': {
@@ -2111,14 +2435,110 @@ async function runSingleCommand(
 
     case 'xargs': {
       if (stdin === null) return ok('');
-      const items = stdin
-        .split(/\s+/)
-        .map((s) => s.trim())
-        .filter(Boolean);
+      let nullDelim = false;
+      let customDelim: string | null = null;
+      let maxArgs: number | null = null;
+      let replaceToken: string | null = null;
+      let idx = 0;
+
+      while (idx < args.length) {
+        const a = args[idx];
+        if (a === '--') {
+          idx++;
+          break;
+        } else if (a === '-0' || a === '--null') {
+          nullDelim = true;
+          idx++;
+        } else if (a === '-r' || a === '--no-run-if-empty') {
+          idx++;
+        } else if ((a === '-d' || a === '--delimiter') && args[idx + 1] !== undefined) {
+          customDelim = unescapeEchoString(args[idx + 1]);
+          idx += 2;
+        } else if (a.startsWith('-d') && a.length > 2) {
+          customDelim = unescapeEchoString(a.slice(2));
+          idx++;
+        } else if (a === '-n' && args[idx + 1] !== undefined) {
+          const parsed = parseInt(args[idx + 1], 10);
+          if (!Number.isNaN(parsed) && parsed > 0) maxArgs = parsed;
+          idx += 2;
+        } else if (a.startsWith('-n') && a.length > 2) {
+          const parsed = parseInt(a.slice(2), 10);
+          if (!Number.isNaN(parsed) && parsed > 0) maxArgs = parsed;
+          idx++;
+        } else if (a === '-I' && args[idx + 1] !== undefined) {
+          replaceToken = args[idx + 1];
+          idx += 2;
+        } else if (a.startsWith('-I') && a.length > 2) {
+          replaceToken = a.slice(2);
+          idx++;
+        } else {
+          break;
+        }
+      }
+
+      let items: string[];
+      if (nullDelim) {
+        items = stdin.split('\0').filter((s) => s.length > 0);
+      } else if (customDelim !== null) {
+        items = stdin.split(customDelim).map((s) => s.trim()).filter(Boolean);
+      } else {
+        // Split lines; keep lines containing spaces intact if they directly match a workspace file path
+        const lines = stdin.split(/\r?\n/);
+        items = [];
+        for (const rawLine of lines) {
+          const trimmed = rawLine.trim();
+          if (!trimmed) continue;
+          if (/\s/.test(trimmed) && workingFiles[resolveVirtualPath(rt.cwd, trimmed)]) {
+            items.push(trimmed);
+          } else {
+            items.push(...trimmed.split(/\s+/).filter(Boolean));
+          }
+        }
+      }
+
       if (items.length === 0) return ok('');
-      const subCmd = args[0] || 'echo';
-      const subArgs = [...args.slice(1), ...items];
-      return runSingleCommand(subCmd, subArgs, null, rt);
+
+      const subCmd = args[idx] || 'echo';
+      const baseSubArgs = args.slice(idx + 1);
+
+      const batches: string[][] = [];
+      if (replaceToken !== null) {
+        for (const item of items) {
+          batches.push(baseSubArgs.map((a) => (a.includes(replaceToken!) ? a.split(replaceToken!).join(item) : a)));
+        }
+      } else if (maxArgs !== null) {
+        for (let b = 0; b < items.length; b += maxArgs) {
+          batches.push([...baseSubArgs, ...items.slice(b, b + maxArgs)]);
+        }
+      } else {
+        batches.push([...baseSubArgs, ...items]);
+      }
+
+      const combinedStdout: string[] = [];
+      const combinedStderr: string[] = [];
+      let aggExitCode = 0;
+
+      for (const subArgs of batches) {
+        const subRes = await runSingleCommand(subCmd, subArgs, null, rt);
+        if (subRes.filesChanged) filesChanged = true;
+        if (subRes.stashesChanged) {
+          stashesChanged = true;
+          nextStashes = subRes.nextStashes;
+        }
+        if (subRes.deletedPaths.length > 0) deletedPaths.push(...subRes.deletedPaths);
+        if (subRes.openedFile) openedFile = subRes.openedFile;
+        if (subRes.clearRequested) clearRequested = true;
+        if (subRes.clearCommandHistoryRequested) clearCommandHistoryRequested = true;
+        nextCwd = subRes.nextCwd;
+        nextPrevCwd = subRes.nextPrevCwd;
+        if (subRes.stdout) combinedStdout.push(subRes.stdout);
+        if (subRes.stderr) combinedStderr.push(subRes.stderr);
+        if (subRes.exitCode !== 0) aggExitCode = subRes.exitCode;
+      }
+
+      return aggExitCode === 0
+        ? ok(combinedStdout.join('\n'), combinedStderr.join('\n'))
+        : fail(combinedStderr.join('\n'), aggExitCode, combinedStdout.join('\n'));
     }
 
     case 'stat': {
@@ -2579,6 +2999,10 @@ async function runSingleCommand(
       const sub = args[0];
       if (!sub || sub === '--help') {
         return runSingleCommand('help', ['git'], null, rt);
+      }
+
+      if (sub === 'grep') {
+        return executeGrep(args.slice(1), { defaultRecursive: true, forceFilename: true });
       }
 
       if (sub === 'status') {
