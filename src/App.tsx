@@ -1715,7 +1715,7 @@ export default function App() {
       aria-hidden={bootFading}
     >
       <div className="flex flex-col items-center gap-4 px-6">
-        <M3MorphLoader size={72} contained tone="primary" label="Loading ZipStudio" />
+        <M3MorphLoader size={80} contained tone="primary" label="Loading ZipStudio" />
         <div className="text-center">
           <p className="text-base font-bold tracking-tight text-[var(--md-sys-color-on-surface)]">
             {t.appName}
@@ -1724,8 +1724,8 @@ export default function App() {
             Preparing your workspace…
           </p>
         </div>
-        <div className="w-44">
-          <M3WavyLinearProgress label="Initializing workspace" height={10} />
+        <div className="w-52">
+          <M3WavyLinearProgress label="Initializing workspace" height={14} />
         </div>
       </div>
     </div>

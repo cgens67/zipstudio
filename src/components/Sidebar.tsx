@@ -707,7 +707,7 @@ export function Sidebar({
             <div className="flex items-center gap-2 text-[11px] font-medium text-[var(--md-sys-color-primary)] mb-1">
               <span className="truncate">Syncing repository files…</span>
             </div>
-            <M3WavyLinearProgress label="Syncing repository files" height={8} />
+            <M3WavyLinearProgress label="Syncing repository files" height={12} />
           </div>
         )}
         {isLoadingRepo && tree.length === 0 ? (

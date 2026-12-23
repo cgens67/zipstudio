@@ -53,7 +53,7 @@ export function M3Button({
   ...props
 }: M3ButtonProps) {
   const baseClasses =
-    'm3-morph-btn inline-flex items-center justify-center font-semibold tracking-[0.01em] whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed select-none transition-all';
+    'm3-morph-btn inline-flex items-center justify-center font-semibold tracking-[0.01em] whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed select-none';
 
   const sizeClasses = {
     sm: 'text-xs px-3.5 py-1.5 gap-1.5 min-h-[32px]',
@@ -102,6 +102,7 @@ export interface M3IconButtonProps extends React.ButtonHTMLAttributes<HTMLButton
   size?: 'sm' | 'md' | 'lg';
   variant?: 'standard' | 'filled' | 'tonal' | 'outlined';
   label: string;
+  selected?: boolean;
 }
 
 export function M3IconButton({
@@ -109,6 +110,7 @@ export function M3IconButton({
   size = 'md',
   variant = 'standard',
   label,
+  selected,
   className = '',
   disabled,
   ...props
@@ -139,6 +141,7 @@ export function M3IconButton({
   return (
     <button
       aria-label={label}
+      aria-pressed={selected}
       title={label}
       className={`m3-icon-morph-btn inline-flex items-center justify-center cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none ${sizeClasses} ${variantClasses} ${className}`}
       disabled={disabled}

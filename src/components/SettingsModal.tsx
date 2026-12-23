@@ -379,7 +379,7 @@ export function SettingsModal({
                       onClick={() => onUpdateSettings({ collabColor: c.hex })}
                       title={c.name}
                       style={{ backgroundColor: c.hex }}
-                      className={`w-7 h-7 rounded-full transition-transform cursor-pointer flex items-center justify-center ${
+                      className={`no-morph w-7 h-7 rounded-full transition-transform cursor-pointer flex items-center justify-center ${
                         settings.collabColor === c.hex ? 'scale-115 ring-2 ring-black dark:ring-white shadow-lg' : 'opacity-80 hover:opacity-100'
                       }`}
                     >

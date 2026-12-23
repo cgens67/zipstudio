@@ -351,7 +351,7 @@ export function CollabModal({ isOpen, onClose, t }: CollabModalProps) {
                         type="button"
                         onClick={() => setProfile({ ...profile, color: c })}
                         style={{ backgroundColor: c }}
-                        className={`w-7 h-7 rounded-full transition-transform cursor-pointer flex items-center justify-center ${
+                        className={`no-morph w-7 h-7 rounded-full transition-transform cursor-pointer flex items-center justify-center ${
                           profile.color === c ? 'scale-115 ring-2 ring-[#0b57d0] dark:ring-white shadow-lg' : 'opacity-80 hover:opacity-100'
                         }`}
                       >

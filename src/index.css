@@ -339,42 +339,28 @@
 }
 
 /* ==========================================================================
-   Circular Buttons & Icon Preservation
-   Strictly prevents circular buttons (.rounded-full, media player buttons)
-   from mutating into squircles or boxes on hover or tap.
+   Material Design 3 Expressive Button Shape Morphing
+   Uses springy pill/circle -> rounded-square morphing on press/hover/active.
+   Use `.no-morph` only on elements that must stay strictly circular (avatars,
+   status dots, color swatches, loader containers).
    ========================================================================== */
-.rounded-full:not(.m3-play-pause-morph),
-button.rounded-full:not(.m3-play-pause-morph),
-[class*="rounded-full"]:not(.m3-play-pause-morph),
-.no-morph {
-  border-radius: 9999px !important;
-  will-change: transform;
+:root {
+  --md-spring-morph: cubic-bezier(0.38, 1.21, 0.22, 1.0);
+  --md-spring-fast: cubic-bezier(0.34, 1.48, 0.64, 1.0);
 }
 
-.rounded-full:not(.m3-play-pause-morph):hover,
-.rounded-full:not(.m3-play-pause-morph):active,
-button.rounded-full:not(.m3-play-pause-morph):hover,
-button.rounded-full:not(.m3-play-pause-morph):active,
-[class*="rounded-full"]:not(.m3-play-pause-morph):hover,
-[class*="rounded-full"]:not(.m3-play-pause-morph):active,
+.no-morph,
 .no-morph:hover,
 .no-morph:active {
   border-radius: 9999px !important;
 }
 
-button.rounded-full:not(.m3-play-pause-morph):active:not(:disabled),
-[class*="rounded-full"]:not(.m3-play-pause-morph):active:not(:disabled),
-.no-morph:active:not(:disabled) {
-  transform: scale(0.95);
-  border-radius: 9999px !important;
-}
-
 /* Material Design 3 Audio Player Play/Pause Shape-Morphing Button */
 .m3-play-pause-morph {
-  transition: border-radius 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
-              transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
-              background-color 0.15s ease,
-              box-shadow 0.15s ease !important;
+  transition: border-radius 0.36s var(--md-spring-fast),
+              transform 0.22s var(--md-spring-fast),
+              background-color 0.16s ease,
+              box-shadow 0.16s ease !important;
   will-change: border-radius, transform;
 }
 
@@ -387,7 +373,8 @@ button.rounded-full:not(.m3-play-pause-morph):active:not(:disabled),
 }
 
 .m3-play-pause-morph:active:not(:disabled) {
-  transform: scale(0.92) !important;
+  transform: scale(0.91) !important;
+  border-radius: 10px !important;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -396,50 +383,107 @@ button.rounded-full:not(.m3-play-pause-morph):active:not(:disabled),
   }
 }
 
-/* Material 3 Expressive Dynamic Shape Morphing Buttons (NON-CIRCULAR ONLY) */
-button:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]),
-[role="button"]:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]),
-.m3-morph-btn:not(.rounded-full):not([class*="rounded-full"]),
-.m3-icon-morph-btn:not(.rounded-full):not([class*="rounded-full"]) {
-  transition: transform 0.14s var(--md-motion-emphasized),
-              border-radius 0.2s var(--md-motion-emphasized),
+/* Primary M3 Expressive Morphing Buttons (pill -> squircle on press/loading) */
+.m3-morph-btn {
+  border-radius: 9999px;
+  position: relative;
+  transition: border-radius 0.3s var(--md-spring-morph),
+              transform 0.22s var(--md-spring-fast),
+              background-color 0.16s ease,
+              box-shadow 0.18s ease,
+              border-color 0.16s ease,
+              filter 0.16s ease,
+              color 0.16s ease !important;
+  will-change: border-radius, transform;
+}
+
+.m3-morph-btn[aria-busy="true"] {
+  border-radius: 12px !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .m3-morph-btn:hover:not(:disabled) {
+    border-radius: 16px !important;
+  }
+}
+
+.m3-morph-btn:active:not(:disabled) {
+  border-radius: 8px !important;
+  transform: scale(0.955) !important;
+}
+
+/* M3 Expressive Morphing Icon Buttons (circle -> rounded square on press/selected) */
+.m3-icon-morph-btn {
+  border-radius: 9999px;
+  position: relative;
+  transition: border-radius 0.28s var(--md-spring-morph),
+              transform 0.2s var(--md-spring-fast),
+              background-color 0.16s ease,
+              box-shadow 0.16s ease,
+              color 0.16s ease !important;
+  will-change: border-radius, transform;
+}
+
+.m3-icon-morph-btn[aria-pressed="true"] {
+  border-radius: 12px !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .m3-icon-morph-btn:hover:not(:disabled) {
+    border-radius: 14px !important;
+  }
+}
+
+.m3-icon-morph-btn:active:not(:disabled) {
+  border-radius: 9px !important;
+  transform: scale(0.92) !important;
+}
+
+/* General M3 Expressive shape morphing for all interactive pill/rounded buttons */
+button:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]),
+[role="button"]:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]) {
+  transition: border-radius 0.26s var(--md-spring-morph),
+              transform 0.18s var(--md-spring-fast),
               background-color 0.15s ease,
               box-shadow 0.15s ease,
               border-color 0.15s ease,
               color 0.15s ease !important;
-  will-change: transform;
+  will-change: border-radius, transform;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  button:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]):hover:not(:disabled),
-  [role="button"]:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]):hover:not(:disabled) {
-    border-radius: 12px;
-  }
-
-  .m3-morph-btn:not(.rounded-full):not([class*="rounded-full"]):hover:not(:disabled) {
-    border-radius: 14px;
-  }
-
-  .m3-icon-morph-btn:not(.rounded-full):not([class*="rounded-full"]):hover:not(:disabled) {
-    border-radius: 10px;
+  button:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]):hover:not(:disabled),
+  [role="button"]:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]):hover:not(:disabled) {
+    border-radius: 14px !important;
   }
 }
 
-button:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]):active:not(:disabled),
-[role="button"]:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]):active:not(:disabled),
-.m3-morph-btn:not(.rounded-full):not([class*="rounded-full"]):active:not(:disabled),
-.m3-icon-morph-btn:not(.rounded-full):not([class*="rounded-full"]):active:not(:disabled) {
-  transform: scale(0.965) !important;
-  border-radius: 10px !important;
+button:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]):active:not(:disabled),
+[role="button"]:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]):active:not(:disabled) {
+  transform: scale(0.955) !important;
+  border-radius: 9px !important;
 }
 
-.m3-morph-btn {
-  border-radius: 9999px;
-  position: relative;
+/* Active toggle/segmented pill button holds a distinct expressive squircle shape */
+button[aria-pressed="true"]:not(.no-morph):not(.m3-icon-morph-btn):not(.m3-morph-btn) {
+  border-radius: 12px !important;
 }
 
-.m3-icon-morph-btn {
-  border-radius: 12px;
+/* Ensure reduced-motion disables shape/scale springs smoothly */
+@media (prefers-reduced-motion: reduce) {
+  .m3-morph-btn,
+  .m3-icon-morph-btn,
+  .m3-play-pause-morph,
+  button,
+  [role="button"] {
+    transition-duration: 0.01ms !important;
+  }
+  button:active:not(:disabled),
+  [role="button"]:active:not(:disabled),
+  .m3-morph-btn:active:not(:disabled),
+  .m3-icon-morph-btn:active:not(:disabled) {
+    transform: none !important;
+  }
 }
 
 /* Prism Dark Theme for Code Syntax Highlighting */

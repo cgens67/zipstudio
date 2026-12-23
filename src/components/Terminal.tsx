@@ -505,7 +505,7 @@ export function Terminal({
       {/* Wavy command-running indicator */}
       {isRunningCmd && (
         <div className="px-2.5 py-0.5 bg-[var(--md-sys-color-surface-container)]/70 border-b border-[var(--md-sys-color-outline-variant)]/40 shrink-0">
-          <M3WavyLinearProgress label="Executing terminal command" height={8} />
+          <M3WavyLinearProgress label="Executing terminal command" height={12} />
         </div>
       )}
 

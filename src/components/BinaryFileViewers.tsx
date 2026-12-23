@@ -1226,7 +1226,7 @@ export function BinaryAssetViewer({ file, t }: BinaryAssetViewerProps) {
 
         {loadingEntries && (
           <div className="absolute bottom-0 left-0 right-0 px-1 pb-0.5">
-            <M3WavyLinearProgress label="Reading archive contents" height={6} />
+            <M3WavyLinearProgress label="Reading archive contents" height={12} />
           </div>
         )}
       </div>

@@ -418,7 +418,7 @@ export function SearchPanel({
         )}
         {isSearching && (
           <div className="pt-1">
-            <M3WavyLinearProgress label="Searching workspace files" height={8} />
+            <M3WavyLinearProgress label="Searching workspace files" height={12} />
           </div>
         )}
       </div>
