@@ -562,7 +562,7 @@ export function SearchPanel({
               </span>
             </div>
 
-            {/* M3Switch options from material-esm/material */}
+            {/* M3Switch options powered by @material/web */}
             <div className="space-y-3 pt-1">
               <div className="bg-[#f0f2f8] dark:bg-[#121316] p-3 rounded-xl border border-[#d8dae5] dark:border-[#43474e]/40">
                 <M3Switch

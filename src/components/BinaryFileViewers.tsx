@@ -888,7 +888,7 @@ export function MediaPlayer({ file, t }: BinaryViewerProps) {
                 />
               </div>
 
-              {/* Loop Switch using M3Switch from material-esm/material */}
+              {/* Loop Switch using M3Switch powered by @material/web */}
               <M3Switch
                 selected={isLooping}
                 onChange={handleLoopChange}
