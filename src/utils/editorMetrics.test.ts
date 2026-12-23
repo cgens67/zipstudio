@@ -24,3 +24,9 @@ test('computeDocumentLineMetrics tracks cumulative offsets accurately', () => {
   assert.deepEqual(metrics.topOffsets, [0, 1, 3]);
   assert.equal(metrics.totalVisualRows, 4);
 });
+
+test('estimateWrappedRows allows breaking after hyphens like CSS pre-wrap', () => {
+  // Without hyphen break, 'alpha-beta-gamma' (16 chars) could shift awkwardly onto extra rows
+  const rows = estimateWrappedRows('xx alpha-beta-gamma-delta', 12, 2);
+  assert.equal(rows, 3);
+});

@@ -13,6 +13,7 @@ export function useDialogAnimation(isOpen: boolean, onClose: () => void, duratio
   const [isRendered, setIsRendered] = useState(isOpen);
   const [isVisible, setIsVisible] = useState(false);
   const isClosingRef = useRef(false);
+  const isRenderedRef = useRef(isOpen);
 
   useEffect(() => {
     let timer: NodeJS.Timeout | null = null;
@@ -20,35 +21,36 @@ export function useDialogAnimation(isOpen: boolean, onClose: () => void, duratio
 
     if (isOpen) {
       isClosingRef.current = false;
+      isRenderedRef.current = true;
       setIsRendered(true);
-      // Double rAF or short timeout guarantees the browser renders the initial mounted state before applying active transition
+      // Double rAF guarantees initial mounted state paints before entering transition
       animFrame = requestAnimationFrame(() => {
         timer = setTimeout(() => {
           setIsVisible(true);
         }, 16);
       });
-    } else {
-      if (isRendered && !isClosingRef.current) {
-        isClosingRef.current = true;
-        setIsVisible(false);
-        timer = setTimeout(() => {
-          setIsRendered(false);
-          isClosingRef.current = false;
-        }, durationMs);
-      }
+    } else if (isRenderedRef.current && !isClosingRef.current) {
+      isClosingRef.current = true;
+      setIsVisible(false);
+      timer = setTimeout(() => {
+        isRenderedRef.current = false;
+        setIsRendered(false);
+        isClosingRef.current = false;
+      }, durationMs);
     }
 
     return () => {
       if (timer) clearTimeout(timer);
       if (animFrame) cancelAnimationFrame(animFrame);
     };
-  }, [isOpen, isRendered, durationMs]);
+  }, [isOpen, durationMs]);
 
   const triggerClose = useCallback(() => {
     if (isClosingRef.current) return;
     isClosingRef.current = true;
     setIsVisible(false);
     setTimeout(() => {
+      isRenderedRef.current = false;
       setIsRendered(false);
       isClosingRef.current = false;
       onClose();

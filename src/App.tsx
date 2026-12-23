@@ -1763,7 +1763,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsSettingsOpen(true)}
-              className="w-8 h-8 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] flex items-center justify-center cursor-pointer transition-all active:scale-95"
+              className="m3-icon-morph-btn w-8 h-8 bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] flex items-center justify-center cursor-pointer"
               title={t.settingsLabel}
               aria-label={t.settingsLabel}
             >
@@ -1774,7 +1774,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsCollabModalOpen(true)}
-              className="h-8 px-2.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] text-[11px] text-[var(--md-sys-color-on-surface)] flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+              className="m3-morph-btn h-8 px-2.5 bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] text-[11px] text-[var(--md-sys-color-on-surface)] flex items-center gap-1 cursor-pointer"
               title={t.liveCollaboration}
               aria-label={t.liveCollaboration}
             >
@@ -1791,7 +1791,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileTab('git')}
-              className="h-8 px-3 rounded-full bg-[var(--md-sys-color-primary)] hover:opacity-90 text-[var(--md-sys-color-on-primary)] text-[11px] font-semibold flex items-center gap-1 cursor-pointer shadow-xs transition-all active:scale-95"
+              className="m3-morph-btn h-8 px-3 bg-[var(--md-sys-color-primary)] hover:opacity-90 text-[var(--md-sys-color-on-primary)] text-[11px] font-semibold flex items-center gap-1 cursor-pointer shadow-xs"
             >
               <M3Icon name="cloud_upload" size={14} />
               <span>{t.commit}</span>

@@ -18,7 +18,7 @@ import { M3Icon, M3IconButton, M3Badge, M3Button } from './M3Components';
 import { explainCodeInPlainEnglish, CodeBlockExplanation } from '../utils/codeExplainer';
 import { Translations, TRANSLATIONS, SupportedLanguage } from '../utils/i18n';
 import { highlightCode } from '../utils/syntaxHighlighter';
-import { computeDocumentLineMetrics } from '../utils/editorMetrics';
+import { computeDocumentLineMetrics, measureWrappedLineMetrics } from '../utils/editorMetrics';
 import { FontSpecimenViewer, MediaPlayer, BinaryAssetViewer } from './BinaryFileViewers';
 import { collabService, RemoteCursor, FileUpdateEvent } from '../utils/collabService';
 import { computeFileDiff } from '../utils/gitService';
@@ -240,13 +240,39 @@ export function Editor({
     }
   }, [matches, currentMatchIndex]);
 
-  // Compute document wrapping metrics for synchronized line numbers and scroll jumps
+  // Compute exact document wrapping metrics for synchronized line numbers and scroll jumps
   const lineMetrics = useMemo(() => {
-    if (activeFile?.isBinary) {
+    if (activeFile?.isBinary || !content) {
       return { rowsPerLine: [1], topOffsets: [0], totalVisualRows: 1 };
     }
+    if (wordWrap && stageWidth > 32) {
+      // Measure real browser-rendered line heights for files <= 2500 lines (zero drift)
+      const approxLineCount = content.split('\n').length;
+      if (approxLineCount <= 2500) {
+        const exact = measureWrappedLineMetrics(content, {
+          stageWidth,
+          paddingX: 24,
+          fontFamily: resolvedFontFamily,
+          fontSize,
+          lineHeight,
+          tabSize,
+        });
+        if (exact) return exact;
+      }
+    }
     return computeDocumentLineMetrics(content, wordWrap, maxCols, tabSize);
-  }, [content, wordWrap, maxCols, tabSize, activeFile?.isBinary]);
+  }, [
+    content,
+    wordWrap,
+    maxCols,
+    tabSize,
+    activeFile?.isBinary,
+    stageWidth,
+    resolvedFontFamily,
+    fontSize,
+    lineHeight,
+    fontsLoadedTick,
+  ]);
 
   // Navigate to a specific match and select it in the editor
   const goToMatch = useCallback(

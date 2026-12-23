@@ -355,6 +355,14 @@
   border-radius: 9999px !important;
 }
 
+/* Remove Android/iOS rectangular tap highlight & double-tap zoom delay on interactive controls */
+button,
+[role="button"],
+a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
 /* Material Design 3 Audio Player Play/Pause Shape-Morphing Button */
 .m3-play-pause-morph {
   transition: border-radius 0.36s var(--md-spring-fast),
@@ -365,16 +373,16 @@
 }
 
 .m3-play-pause-morph.is-paused {
-  border-radius: 9999px !important;
+  border-radius: 24px !important;
 }
 
 .m3-play-pause-morph.is-playing {
-  border-radius: 14px !important;
+  border-radius: 12px !important;
 }
 
 .m3-play-pause-morph:active:not(:disabled) {
   transform: scale(0.91) !important;
-  border-radius: 10px !important;
+  border-radius: 9px !important;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -383,11 +391,13 @@
   }
 }
 
-/* Primary M3 Expressive Morphing Buttons (pill -> squircle on press/loading) */
+/* Primary M3 Expressive Morphing Buttons (pill -> squircle on press/loading).
+   IMPORTANT: Uses finite geometric pill radii (16px-24px) rather than Tailwind v4's
+   calc(infinity * 1px) / 9999px so border-radius interpolates smoothly across every frame. */
 .m3-morph-btn {
-  border-radius: 9999px;
+  border-radius: 20px;
   position: relative;
-  transition: border-radius 0.3s var(--md-spring-morph),
+  transition: border-radius 0.28s var(--md-spring-morph),
               transform 0.22s var(--md-spring-fast),
               background-color 0.16s ease,
               box-shadow 0.18s ease,
@@ -397,13 +407,23 @@
   will-change: border-radius, transform;
 }
 
+.m3-morph-btn.min-h-\[32px\],
+.m3-morph-btn.h-8 {
+  border-radius: 16px;
+}
+
+.m3-morph-btn.min-h-\[48px\],
+.m3-morph-btn.h-12 {
+  border-radius: 24px;
+}
+
 .m3-morph-btn[aria-busy="true"] {
-  border-radius: 12px !important;
+  border-radius: 11px !important;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .m3-morph-btn:hover:not(:disabled) {
-    border-radius: 16px !important;
+    border-radius: 12px !important;
   }
 }
 
@@ -412,11 +432,12 @@
   transform: scale(0.955) !important;
 }
 
-/* M3 Expressive Morphing Icon Buttons (circle -> rounded square on press/selected) */
+/* M3 Expressive Morphing Icon Buttons (circle -> rounded square on press/selected).
+   Uses exact half-height radii so circle <-> squircle animates every single frame. */
 .m3-icon-morph-btn {
-  border-radius: 9999px;
+  border-radius: 18px;
   position: relative;
-  transition: border-radius 0.28s var(--md-spring-morph),
+  transition: border-radius 0.26s var(--md-spring-morph),
               transform 0.2s var(--md-spring-fast),
               background-color 0.16s ease,
               box-shadow 0.16s ease,
@@ -424,13 +445,25 @@
   will-change: border-radius, transform;
 }
 
+.m3-icon-morph-btn.w-8 {
+  border-radius: 16px;
+}
+
+.m3-icon-morph-btn.w-9 {
+  border-radius: 18px;
+}
+
+.m3-icon-morph-btn.w-11 {
+  border-radius: 22px;
+}
+
 .m3-icon-morph-btn[aria-pressed="true"] {
-  border-radius: 12px !important;
+  border-radius: 11px !important;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .m3-icon-morph-btn:hover:not(:disabled) {
-    border-radius: 14px !important;
+    border-radius: 12px !important;
   }
 }
 
@@ -439,11 +472,24 @@
   transform: scale(0.92) !important;
 }
 
+/* Override Tailwind v4's `rounded-full` (`calc(infinity * 1px)`) on interactive pill/circle
+   buttons so CSS transitions never freeze for 99.8% of the duration before snapping. */
+button.rounded-full:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]),
+[role="button"].rounded-full:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]) {
+  border-radius: 18px;
+}
+
+button.rounded-full.h-8:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]),
+button.rounded-full.h-7:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]),
+button.rounded-full.w-8:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]) {
+  border-radius: 16px;
+}
+
 /* General M3 Expressive shape morphing for all interactive pill/rounded buttons */
 button:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]),
 [role="button"]:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]) {
   transition: border-radius 0.26s var(--md-spring-morph),
-              transform 0.18s var(--md-spring-fast),
+              transform 0.2s var(--md-spring-fast),
               background-color 0.15s ease,
               box-shadow 0.15s ease,
               border-color 0.15s ease,
@@ -454,19 +500,19 @@ button:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-
 @media (hover: hover) and (pointer: fine) {
   button:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]):hover:not(:disabled),
   [role="button"]:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]):hover:not(:disabled) {
-    border-radius: 14px !important;
+    border-radius: 12px !important;
   }
 }
 
 button:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]):active:not(:disabled),
 [role="button"]:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-morph-btn):not([data-shape="circle"]):active:not(:disabled) {
-  transform: scale(0.955) !important;
+  transform: scale(0.94) !important;
   border-radius: 9px !important;
 }
 
 /* Active toggle/segmented pill button holds a distinct expressive squircle shape */
 button[aria-pressed="true"]:not(.no-morph):not(.m3-icon-morph-btn):not(.m3-morph-btn) {
-  border-radius: 12px !important;
+  border-radius: 11px !important;
 }
 
 /* Ensure reduced-motion disables shape/scale springs smoothly */
