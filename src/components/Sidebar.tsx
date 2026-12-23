@@ -14,7 +14,7 @@ import {
   packageSubtreeZip,
   filterFileTree,
 } from '../utils/fileSystem';
-import { M3Icon, M3IconButton } from './M3Components';
+import { M3Icon, M3IconButton, M3WavyLinearProgress, M3SkeletonList } from './M3Components';
 import { M3Switch } from './M3Switch';
 import { Translations, TRANSLATIONS } from '../utils/i18n';
 import { useDialogAnimation } from '../utils/useDialogAnimation';
@@ -24,6 +24,7 @@ interface SidebarProps {
   tree: FileTreeNode[];
   activeFilePath: string;
   files?: Record<string, VFile>;
+  isLoadingRepo?: boolean;
   t?: Translations;
   onSelectFile: (path: string) => void;
   onUploadZip: (file: File) => void;
@@ -39,6 +40,7 @@ export function Sidebar({
   tree,
   activeFilePath,
   files = {},
+  isLoadingRepo = false,
   t = TRANSLATIONS.en,
   onSelectFile,
   onUploadZip,
@@ -484,10 +486,10 @@ export function Sidebar({
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         style={{ paddingLeft }}
-        className={`flex items-center gap-2 py-1 px-2 text-xs cursor-pointer rounded transition-colors select-none group relative ${
+        className={`flex items-center gap-2 py-1.5 px-2 text-xs cursor-pointer rounded-full transition-colors select-none group relative ${
           isSelected
-            ? 'bg-[#d3e3fd] dark:bg-[#00468b]/40 text-[#041e49] dark:text-[#a8c7fa] font-semibold border-l-2 border-[#0b57d0] dark:border-[#a8c7fa]'
-            : 'text-[#191c20] dark:text-[#e2e2e6] hover:bg-[#e8ebf3] dark:hover:bg-[#2b2d30] hover:text-[#191c20] dark:hover:text-white'
+            ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
+            : 'text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70'
         }`}
       >
         <M3Icon name={icon} size={15} className={color} />
@@ -511,7 +513,7 @@ export function Sidebar({
   };
 
   return (
-    <aside className="w-full h-full bg-[#f8fafd] dark:bg-[#18191c] border-r border-[#d8dae5] dark:border-[#43474e]/40 flex flex-col shrink-0 select-none overflow-hidden relative">
+    <aside className="w-full h-full m3-surface-panel flex flex-col shrink-0 select-none overflow-hidden relative">
       {/* Hidden file input for zip upload */}
       <input
         ref={fileInputRef}
@@ -530,10 +532,10 @@ export function Sidebar({
       />
 
       {/* Explorer Header */}
-      <div className="p-3 border-b border-[#d8dae5] dark:border-[#43474e]/30 bg-[#f8fafd] dark:bg-[#1e1f22]/50 flex items-center justify-between shrink-0">
+      <div className="p-3 border-b border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
-          <M3Icon name="folder_zip" size={18} className="text-[#0b57d0] dark:text-[#a8c7fa]" />
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#191c20] dark:text-[#c4c6d0]">
+          <M3Icon name="folder_zip" size={18} className="text-[var(--md-sys-color-primary)]" />
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--md-sys-color-on-surface)]">
             {t.explorer}
           </h2>
         </div>
@@ -582,36 +584,39 @@ export function Sidebar({
       </div>
 
       {/* Primary Actions: Import ZIP, Import Files, Export ZIP */}
-      <div className="p-2 border-b border-[#d8dae5] dark:border-[#43474e]/20 bg-[#f0f4f9] dark:bg-[#121316]/50 shrink-0 space-y-2">
+      <div className="p-2.5 border-b border-[var(--md-sys-color-outline-variant)]/50 bg-[var(--md-sys-color-surface-container)]/50 shrink-0 space-y-2">
         <div className="grid grid-cols-2 gap-1.5">
           <button
+            type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="py-1.5 px-2 rounded-lg bg-[#0b57d0] hover:bg-[#0842a0] text-white border border-[#0b57d0] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs active:scale-95"
+            className="h-8 px-2.5 rounded-full bg-[var(--md-sys-color-primary)] hover:opacity-90 text-[var(--md-sys-color-on-primary)] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
             title={t.importZip}
           >
-            <M3Icon name="folder_zip" size={15} className="text-white" />
+            <M3Icon name="folder_zip" size={15} />
             <span className="truncate">{t.importZip}</span>
           </button>
           <button
+            type="button"
             onClick={() => {
               setTargetParentFolder('');
               filesInputRef.current?.click();
             }}
-            className="py-1.5 px-2 rounded-lg bg-[#00639b] hover:bg-[#004f7d] text-white border border-[#00639b] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs active:scale-95"
+            className="h-8 px-2.5 rounded-full bg-[var(--md-sys-color-secondary-container)] hover:opacity-90 text-[var(--md-sys-color-on-secondary-container)] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
             title="Import individual files (ttf, otf, ogg, aar, mp3, etc.)"
           >
-            <M3Icon name="upload_file" size={15} className="text-white" />
+            <M3Icon name="upload_file" size={15} />
             <span className="truncate">{t.importFiles}</span>
           </button>
         </div>
 
         <div className="flex items-center gap-1.5">
           <button
+            type="button"
             onClick={onExportZip}
-            className="w-full py-1.5 px-2.5 rounded-lg bg-white dark:bg-[#2b2d30] hover:bg-[#f8fafd] dark:hover:bg-[#383a3e] text-[#191c20] dark:text-[#e2e2e6] border border-[#d8dae5] dark:border-[#43474e]/60 text-xs font-medium flex items-center justify-center gap-1 transition-colors cursor-pointer shadow-xs active:scale-95"
+            className="w-full h-8 px-3 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]/70 text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95"
             title={t.exportZip}
           >
-            <M3Icon name="download" size={15} className="text-[#0b57d0] dark:text-[#a8c7fa]" />
+            <M3Icon name="download" size={15} className="text-[var(--md-sys-color-primary)]" />
             <span>{t.exportZip}</span>
           </button>
         </div>
@@ -620,8 +625,8 @@ export function Sidebar({
         <div className="relative">
           <M3Icon
             name="search"
-            size={14}
-            className="absolute left-2.5 top-2 text-[#74777f] dark:text-[#8e9199]"
+            size={15}
+            className="absolute left-3 top-2 text-[var(--md-sys-color-on-surface-variant)]"
           />
           <input
             type="text"
@@ -631,7 +636,7 @@ export function Sidebar({
             onKeyDown={(e) => {
               if (e.key === 'Escape') setSearchQuery('');
             }}
-            className="w-full bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/40 rounded-lg pl-8 pr-7 py-1.5 text-xs text-[#191c20] dark:text-[#e2e2e6] placeholder-[#74777f] dark:placeholder-[#8e9199] focus:outline-none focus:ring-2 focus:ring-[#0b57d0] dark:focus:ring-[#a8c7fa] transition-all"
+            className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-full pl-9 pr-8 py-1.5 text-xs text-[var(--md-sys-color-on-surface)] placeholder-[var(--md-sys-color-on-surface-variant)]/75 focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)] transition-all"
           />
           {searchQuery && (
             <button
@@ -639,7 +644,7 @@ export function Sidebar({
               onClick={() => setSearchQuery('')}
               title={t.clear}
               aria-label={t.clear}
-              className="absolute right-1.5 top-1 p-0.5 rounded-md hover:bg-black/5 dark:hover:bg-white/10 text-[#74777f] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white cursor-pointer"
+              className="absolute right-2 top-1.5 p-0.5 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer"
             >
               <M3Icon name="close" size={14} />
             </button>
@@ -696,21 +701,31 @@ export function Sidebar({
       </div>
 
       {/* File Tree List */}
-      <div className="flex-1 overflow-y-auto overscroll-contain py-2 px-1 divide-y-0">
-        {tree.length === 0 ? (
-          <div className="p-4 text-center text-[#74777f] dark:text-[#8e9199] text-xs leading-relaxed">
-            <M3Icon name="inbox" size={32} className="mx-auto mb-2 text-[#a8c7fa] dark:text-[#43474e]" />
-            <p className="font-semibold text-[#191c20] dark:text-[#c4c6d0]">{t.noFilesLoaded}</p>
+      <div className="flex-1 overflow-y-auto overscroll-contain py-2 px-1.5 divide-y-0">
+        {isLoadingRepo && (
+          <div className="px-2 pb-2 mb-1 border-b border-[var(--md-sys-color-outline-variant)]/40">
+            <div className="flex items-center gap-2 text-[11px] font-medium text-[var(--md-sys-color-primary)] mb-1">
+              <span className="truncate">Syncing repository files…</span>
+            </div>
+            <M3WavyLinearProgress label="Syncing repository files" height={8} />
+          </div>
+        )}
+        {isLoadingRepo && tree.length === 0 ? (
+          <M3SkeletonList variant="tree" rows={8} />
+        ) : tree.length === 0 ? (
+          <div className="p-4 text-center text-[var(--md-sys-color-on-surface-variant)] text-xs leading-relaxed">
+            <M3Icon name="inbox" size={32} className="mx-auto mb-2 text-[var(--md-sys-color-primary)] opacity-50" />
+            <p className="font-semibold text-[var(--md-sys-color-on-surface)]">{t.noFilesLoaded}</p>
             <p className="text-[11px] mt-1">{t.noFilesLoadedDesc}</p>
           </div>
         ) : filteredTree.length === 0 ? (
-          <div className="p-4 text-center text-[#74777f] dark:text-[#8e9199] text-xs leading-relaxed space-y-2">
-            <M3Icon name="search_off" size={28} className="mx-auto text-[#74777f] dark:text-[#8e9199] opacity-70" />
-            <p className="font-medium text-[#191c20] dark:text-[#c4c6d0]">{t.noFilesMatch}</p>
+          <div className="p-4 text-center text-[var(--md-sys-color-on-surface-variant)] text-xs leading-relaxed space-y-2">
+            <M3Icon name="search_off" size={28} className="mx-auto opacity-70" />
+            <p className="font-medium text-[var(--md-sys-color-on-surface)]">{t.noFilesMatch}</p>
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="px-2.5 py-1 rounded-lg bg-[#d3e3fd] dark:bg-[#00468b]/40 text-[#041e49] dark:text-[#a8c7fa] text-[11px] font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+              className="px-3 py-1 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-[11px] font-semibold cursor-pointer hover:opacity-90 transition-opacity"
             >
               {t.clear}
             </button>
@@ -725,9 +740,9 @@ export function Sidebar({
         <div
           style={{ top: `${contextMenu.y}px`, left: `${contextMenu.x}px` }}
           onClick={(e) => e.stopPropagation()}
-          className="fixed z-50 w-48 bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/60 rounded-xl shadow-2xl py-1 text-xs text-[#191c20] dark:text-[#e2e2e6] select-none backdrop-blur-md m3-menu-spring"
+          className="fixed z-50 w-52 bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[20px] shadow-2xl py-1.5 text-xs text-[var(--md-sys-color-on-surface)] select-none backdrop-blur-md m3-menu-spring"
         >
-          <div className="px-3 py-1.5 text-[11px] font-mono text-[#0b57d0] dark:text-[#a8c7fa] border-b border-[#d8dae5] dark:border-[#43474e]/30 truncate font-semibold">
+          <div className="px-3.5 py-1.5 text-[11px] font-mono text-[var(--md-sys-color-primary)] border-b border-[var(--md-sys-color-outline-variant)]/60 truncate font-semibold">
             {contextMenu.node.name}
           </div>
 
@@ -887,7 +902,7 @@ function AnimatedRenameModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/60 rounded-2xl w-full max-w-sm p-5 shadow-2xl ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] w-full max-w-sm p-6 shadow-2xl ${dialogClass}`}
       >
         <h3 className="text-sm font-bold text-[#191c20] dark:text-white mb-2 flex items-center gap-2">
           <M3Icon name="edit" size={18} className="text-[#0b57d0] dark:text-[#a8c7fa]" />
@@ -947,7 +962,7 @@ function AnimatedPropertiesModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/60 rounded-2xl w-full max-w-md p-5 shadow-2xl ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] w-full max-w-md p-6 shadow-2xl ${dialogClass}`}
       >
         <div className="flex items-center justify-between border-b border-[#d8dae5] dark:border-[#43474e]/30 pb-3 mb-4">
           <div className="flex items-center gap-2">
@@ -1061,7 +1076,7 @@ function AnimatedDeleteConfirmModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-[#1e1f22] border border-[#ff8585]/40 rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-4 ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-error)]/40 rounded-[28px] w-full max-w-sm p-6 shadow-2xl space-y-4 ${dialogClass}`}
       >
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#ffdad6] dark:bg-[#690005]/40 border border-[#ff8585]/30 flex items-center justify-center text-[#ba1a1a] dark:text-[#ff8585] shrink-0">
@@ -1136,7 +1151,7 @@ function AnimatedSidebarErrorModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-[#1e1f22] border border-[#ff8585]/40 rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-3 ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-error)]/40 rounded-[28px] w-full max-w-sm p-6 shadow-2xl space-y-3 ${dialogClass}`}
       >
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#ffdad6] dark:bg-[#690005]/40 border border-[#ff8585]/30 flex items-center justify-center text-[#ba1a1a] dark:text-[#ff8585] shrink-0">

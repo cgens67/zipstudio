@@ -6,6 +6,109 @@
   :root {
     --font-sans: 'Roboto Flex', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-mono: 'JetBrains Mono', "Fira Code", monospace;
+
+    /* Material Design 3 Expressive — Light Theme Semantic Roles */
+    --md-sys-color-primary: #0b57d0;
+    --md-sys-color-on-primary: #ffffff;
+    --md-sys-color-primary-container: #d3e3fd;
+    --md-sys-color-on-primary-container: #041e49;
+    --md-sys-color-secondary: #00639b;
+    --md-sys-color-on-secondary: #ffffff;
+    --md-sys-color-secondary-container: #c2e7ff;
+    --md-sys-color-on-secondary-container: #001d35;
+    --md-sys-color-tertiary: #146c2e;
+    --md-sys-color-on-tertiary: #ffffff;
+    --md-sys-color-tertiary-container: #c4eed0;
+    --md-sys-color-on-tertiary-container: #072711;
+    --md-sys-color-error: #ba1a1a;
+    --md-sys-color-on-error: #ffffff;
+    --md-sys-color-error-container: #ffdad6;
+    --md-sys-color-on-error-container: #410002;
+    --md-sys-color-warning: #7e5700;
+    --md-sys-color-warning-container: #ffdf99;
+    --md-sys-color-on-warning-container: #261900;
+
+    --md-sys-color-surface-dim: #eef2f9;
+    --md-sys-color-surface: #f8fafd;
+    --md-sys-color-surface-container-lowest: #ffffff;
+    --md-sys-color-surface-container-low: #f3f6fc;
+    --md-sys-color-surface-container: #edf1f8;
+    --md-sys-color-surface-container-high: #e6ebf4;
+    --md-sys-color-surface-container-highest: #dce3ee;
+    --md-sys-color-on-surface: #191c20;
+    --md-sys-color-on-surface-variant: #4c525c;
+    --md-sys-color-outline: #74777f;
+    --md-sys-color-outline-variant: #d1d6e2;
+    --md-sys-color-scrim: #0c1220;
+
+    /* Shape Scale */
+    --md-sys-shape-corner-xs: 6px;
+    --md-sys-shape-corner-sm: 10px;
+    --md-sys-shape-corner-md: 14px;
+    --md-sys-shape-corner-lg: 20px;
+    --md-sys-shape-corner-xl: 28px;
+    --md-sys-shape-corner-full: 9999px;
+
+    /* Motion Tokens (M3 Expressive brief physics-informed curves) */
+    --md-motion-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+    --md-motion-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --md-motion-decelerate: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .dark,
+  html.dark {
+    color-scheme: dark;
+
+    /* Material Design 3 Expressive — Dark Theme Semantic Roles */
+    --md-sys-color-primary: #a8c7fa;
+    --md-sys-color-on-primary: #062e6f;
+    --md-sys-color-primary-container: #00468b;
+    --md-sys-color-on-primary-container: #d6e3ff;
+    --md-sys-color-secondary: #7fcfff;
+    --md-sys-color-on-secondary: #003355;
+    --md-sys-color-secondary-container: #004a77;
+    --md-sys-color-on-secondary-container: #c2e7ff;
+    --md-sys-color-tertiary: #95e0a8;
+    --md-sys-color-on-tertiary: #003915;
+    --md-sys-color-tertiary-container: #0f5223;
+    --md-sys-color-on-tertiary-container: #c4eed0;
+    --md-sys-color-error: #ffb4ab;
+    --md-sys-color-on-error: #690005;
+    --md-sys-color-error-container: #7c1717;
+    --md-sys-color-on-error-container: #ffdad6;
+    --md-sys-color-warning: #ffd54f;
+    --md-sys-color-warning-container: #5b3f00;
+    --md-sys-color-on-warning-container: #ffdf99;
+
+    --md-sys-color-surface-dim: #101216;
+    --md-sys-color-surface: #14161b;
+    --md-sys-color-surface-container-lowest: #0e1014;
+    --md-sys-color-surface-container-low: #181a20;
+    --md-sys-color-surface-container: #1d2027;
+    --md-sys-color-surface-container-high: #262a33;
+    --md-sys-color-surface-container-highest: #313540;
+    --md-sys-color-on-surface: #e3e6ed;
+    --md-sys-color-on-surface-variant: #9ba1ad;
+    --md-sys-color-outline: #8a909b;
+    --md-sys-color-outline-variant: #3b404c;
+    --md-sys-color-scrim: #000000;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--md-sys-color-surface-dim);
+    color: var(--md-sys-color-on-surface);
+  }
+
+  /* Clear WCAG-compliant keyboard focus indicator across all interactive controls */
+  :focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 2px;
+  }
+
+  input:focus-visible,
+  textarea:focus-visible {
+    outline-offset: 0px;
   }
 }
 
@@ -29,31 +132,199 @@
   user-select: none;
 }
 
-/* Material 3 Expressive tokens & Custom scrollbars */
+/* Custom scrollbars synced to theme tokens */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.2);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 4px;
+  background: rgba(155, 161, 173, 0.25);
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(155, 161, 173, 0.42);
 }
 
-/* Material 3 elevation shadows */
+/* Hide scrollbars cleanly where horizontal scrolling strips are used */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Material 3 Expressive Elevation Shadows */
 .m3-elevation-1 {
-  box-shadow: 0px 1px 3px 1px rgba(0, 0, 0, 0.15), 0px 1px 2px 0px rgba(0, 0, 0, 0.3);
+  box-shadow: 0px 1px 3px 1px rgba(0, 0, 0, 0.14), 0px 1px 2px 0px rgba(0, 0, 0, 0.22);
 }
 .m3-elevation-2 {
-  box-shadow: 0px 2px 6px 2px rgba(0, 0, 0, 0.15), 0px 1px 2px 0px rgba(0, 0, 0, 0.3);
+  box-shadow: 0px 2px 6px 2px rgba(0, 0, 0, 0.16), 0px 1px 2px 0px rgba(0, 0, 0, 0.26);
 }
 .m3-elevation-3 {
-  box-shadow: 0px 4px 8px 3px rgba(0, 0, 0, 0.15), 0px 1px 3px 0px rgba(0, 0, 0, 0.3);
+  box-shadow: 0px 6px 14px 3px rgba(0, 0, 0, 0.2), 0px 2px 4px 0px rgba(0, 0, 0, 0.28);
+}
+
+/* Expressive surface utility classes */
+.m3-surface-rail {
+  background-color: var(--md-sys-color-surface-container-lowest);
+  border-color: var(--md-sys-color-outline-variant);
+}
+
+.m3-surface-panel {
+  background-color: var(--md-sys-color-surface-container-low);
+  border-color: var(--md-sys-color-outline-variant);
+}
+
+.m3-surface-bar {
+  background-color: var(--md-sys-color-surface-container);
+  border-color: var(--md-sys-color-outline-variant);
+}
+
+.m3-surface-elevated {
+  background-color: var(--md-sys-color-surface-container-high);
+  border-color: var(--md-sys-color-outline-variant);
+}
+
+/* ==========================================================================
+   Material Design 3 Expressive Loading Animations
+   (Web CSS/SVG adaptations respecting prefers-reduced-motion)
+   ========================================================================== */
+@keyframes m3MorphRotate {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(90deg) scale(1.06); }
+  50% { transform: rotate(180deg) scale(0.96); }
+  75% { transform: rotate(270deg) scale(1.05); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes m3WavyPathFlow {
+  0% { transform: translateX(0px); }
+  100% { transform: translateX(24px); }
+}
+
+@keyframes m3WavyClipSlide {
+  0% { transform: translateX(-100px); width: 70px; }
+  50% { transform: translateX(70px); width: 112px; }
+  100% { transform: translateX(250px); width: 70px; }
+}
+
+@keyframes m3LinearIndeterminate {
+  0% { transform: translateX(-110%); width: 32%; }
+  45% { transform: translateX(85%); width: 48%; }
+  100% { transform: translateX(280%); width: 28%; }
+}
+
+@keyframes m3CircularRotate {
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes m3CircularDash {
+  0% {
+    stroke-dasharray: 14, 120;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 82, 120;
+    stroke-dashoffset: -28;
+  }
+  100% {
+    stroke-dasharray: 14, 120;
+    stroke-dashoffset: -112;
+  }
+}
+
+@keyframes m3SkeletonShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes m3NavPillIn {
+  0% { opacity: 0.4; transform: scaleX(0.45); }
+  100% { opacity: 1; transform: scaleX(1); }
+}
+
+@keyframes m3FadeInUp {
+  0% { opacity: 0; transform: translateY(4px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.m3-morph-loader-svg {
+  animation: m3MorphRotate 4.2s linear infinite;
+  transform-origin: center;
+}
+
+.m3-wavy-path-flow {
+  animation: m3WavyPathFlow 0.9s linear infinite;
+}
+
+.m3-wavy-clip-slide {
+  animation: m3WavyClipSlide 1.55s var(--md-motion-emphasized) infinite;
+}
+
+.m3-linear-indeterminate {
+  animation: m3LinearIndeterminate 1.45s var(--md-motion-emphasized) infinite;
+}
+
+.m3-circular-rotate {
+  animation: m3CircularRotate 1.35s linear infinite;
+}
+
+.m3-circular-dash {
+  animation: m3CircularDash 1.35s var(--md-motion-emphasized) infinite;
+}
+
+.m3-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--md-sys-color-surface-container-high) 25%,
+    var(--md-sys-color-surface-container-highest) 50%,
+    var(--md-sys-color-surface-container-high) 75%
+  );
+  background-size: 200% 100%;
+  animation: m3SkeletonShimmer 1.45s ease-in-out infinite;
+}
+
+.m3-nav-pill {
+  animation: m3NavPillIn 0.22s var(--md-motion-decelerate) forwards;
+}
+
+.animate-fadeIn {
+  animation: m3FadeInUp 0.2s var(--md-motion-decelerate) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m3-morph-loader-svg,
+  .m3-wavy-path-flow,
+  .m3-wavy-clip-slide,
+  .m3-linear-indeterminate,
+  .m3-circular-rotate,
+  .m3-circular-dash,
+  .m3-skeleton,
+  .m3-nav-pill,
+  .animate-fadeIn,
+  .animate-spin,
+  .animate-pulse {
+    animation: none !important;
+  }
+  .m3-wavy-clip-slide {
+    transform: translateX(48px) !important;
+    width: 144px !important;
+  }
+  .m3-linear-indeterminate {
+    transform: translateX(40%) !important;
+    width: 60% !important;
+  }
+  .m3-skeleton {
+    background: var(--md-sys-color-surface-container-high) !important;
+  }
+  button,
+  [role="button"] {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Terminal and code editor styling */
@@ -64,7 +335,7 @@
 
 /* Smooth transitions for panels */
 .panel-transition {
-  transition: width 0.2s cubic-bezier(0.2, 0, 0, 1), height 0.2s cubic-bezier(0.2, 0, 0, 1);
+  transition: width 0.2s var(--md-motion-emphasized), height 0.2s var(--md-motion-emphasized);
 }
 
 /* ==========================================================================
@@ -130,8 +401,8 @@ button:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]),
 [role="button"]:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]),
 .m3-morph-btn:not(.rounded-full):not([class*="rounded-full"]),
 .m3-icon-morph-btn:not(.rounded-full):not([class*="rounded-full"]) {
-  transition: transform 0.14s cubic-bezier(0.2, 0, 0, 1),
-              border-radius 0.18s cubic-bezier(0.2, 0, 0, 1),
+  transition: transform 0.14s var(--md-motion-emphasized),
+              border-radius 0.2s var(--md-motion-emphasized),
               background-color 0.15s ease,
               box-shadow 0.15s ease,
               border-color 0.15s ease,
@@ -139,7 +410,6 @@ button:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]),
   will-change: transform;
 }
 
-/* Subtle, gentle hover shape morph: ONLY on true pointer devices with hover support (eliminates mobile sticky hover) */
 @media (hover: hover) and (pointer: fine) {
   button:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]):hover:not(:disabled),
   [role="button"]:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]):hover:not(:disabled) {
@@ -147,7 +417,7 @@ button:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]),
   }
 
   .m3-morph-btn:not(.rounded-full):not([class*="rounded-full"]):hover:not(:disabled) {
-    border-radius: 12px;
+    border-radius: 14px;
   }
 
   .m3-icon-morph-btn:not(.rounded-full):not([class*="rounded-full"]):hover:not(:disabled) {
@@ -155,17 +425,16 @@ button:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]),
   }
 }
 
-/* Controlled, organic squircle shape morph on press: ONLY for non-circular buttons */
 button:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]):active:not(:disabled),
 [role="button"]:not(.no-morph):not(.rounded-full):not([class*="rounded-full"]):active:not(:disabled),
 .m3-morph-btn:not(.rounded-full):not([class*="rounded-full"]):active:not(:disabled),
 .m3-icon-morph-btn:not(.rounded-full):not([class*="rounded-full"]):active:not(:disabled) {
   transform: scale(0.965) !important;
-  border-radius: 8px !important;
+  border-radius: 10px !important;
 }
 
 .m3-morph-btn {
-  border-radius: 16px;
+  border-radius: 9999px;
   position: relative;
 }
 

@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import JSZip from 'jszip';
 import { VFile, getFileExtension, isFontExtension, isAudioExtension, isVideoExtension, formatBytes } from '../utils/fileSystem';
-import { M3Icon, M3Badge, M3Button, M3IconButton } from './M3Components';
+import { M3Icon, M3Badge, M3Button, M3IconButton, M3WavyLinearProgress, M3WavyCircularProgress } from './M3Components';
 import { M3Switch } from './M3Switch';
 import { Translations } from '../utils/i18n';
 
@@ -1167,19 +1167,19 @@ export function BinaryAssetViewer({ file, t }: BinaryAssetViewerProps) {
   };
 
   return (
-    <div className="w-full h-full flex flex-col bg-[#121316] text-[#e2e2e6] overflow-y-auto p-4 md:p-6 space-y-4">
+    <div className="w-full h-full flex flex-col bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] overflow-y-auto p-4 md:p-6 space-y-4">
       {/* Header Card */}
-      <div className="bg-[#1e1f22] border border-[#43474e]/50 rounded-2xl p-5 shadow-lg flex flex-wrap items-center justify-between gap-4 shrink-0">
+      <div className="relative overflow-hidden bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/70 rounded-[24px] p-5 shadow-sm flex flex-wrap items-center justify-between gap-4 shrink-0">
         <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-[#2b2d30] border border-[#43474e]/60 flex items-center justify-center shadow-inner">
+          <div className="w-12 h-12 rounded-2xl bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-center">
             <M3Icon name={getIconName()} size={28} className={getIconColor()} />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-white tracking-tight">{file.name}</h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)] tracking-tight">{file.name}</h2>
               <M3Badge variant={getBadgeVariant()}>{ext.toUpperCase() || 'BIN'}</M3Badge>
             </div>
-            <p className="text-xs text-[#8e9199] font-mono mt-0.5">
+            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] font-mono mt-0.5">
               {getTypeDescription()} • {formatBytes(file.size)}
             </p>
           </div>
@@ -1188,23 +1188,27 @@ export function BinaryAssetViewer({ file, t }: BinaryAssetViewerProps) {
         {/* Action Controls */}
         <div className="flex items-center gap-2">
           {isArchive && entries.length > 0 && (
-            <div className="flex items-center bg-[#121316] p-1 rounded-xl border border-[#43474e]/40 gap-1 text-xs mr-1">
+            <div className="flex items-center bg-[var(--md-sys-color-surface-container-highest)]/70 p-1 rounded-full border border-[var(--md-sys-color-outline-variant)]/50 gap-1 text-xs mr-1">
               <button
                 onClick={() => setActiveTab('overview')}
-                className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
-                  activeTab === 'overview' ? 'bg-[#2b2d30] text-[#a8c7fa]' : 'text-[#8e9199] hover:text-white'
+                className={`px-3.5 py-1.5 rounded-full font-medium transition-colors cursor-pointer ${
+                  activeTab === 'overview'
+                    ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
+                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                 }`}
               >
                 Overview
               </button>
               <button
                 onClick={() => setActiveTab('structure')}
-                className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
-                  activeTab === 'structure' ? 'bg-[#2b2d30] text-[#a8c7fa]' : 'text-[#8e9199] hover:text-white'
+                className={`px-3.5 py-1.5 rounded-full font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === 'structure'
+                    ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
+                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                 }`}
               >
                 <span>Contents</span>
-                <span className="px-1.5 py-0.2 bg-[#1e1f22] rounded-full text-[10px] font-mono text-[#a8c7fa]">
+                <span className="px-1.5 py-0.2 bg-[var(--md-sys-color-surface-container-low)] rounded-full text-[10px] font-mono text-[var(--md-sys-color-primary)]">
                   {entries.length}
                 </span>
               </button>
@@ -1213,12 +1217,18 @@ export function BinaryAssetViewer({ file, t }: BinaryAssetViewerProps) {
 
           <button
             onClick={handleDownload}
-            className="px-4 py-2 rounded-xl bg-[#00468b] hover:bg-[#005cb8] text-[#d6e3ff] font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
+            className="px-4 py-2 rounded-full bg-[var(--md-sys-color-primary)] hover:opacity-90 text-[var(--md-sys-color-on-primary)] font-semibold text-xs transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
           >
             <M3Icon name={downloadSuccess ? 'check' : 'download'} size={16} />
             <span>{downloadSuccess ? 'Downloaded!' : `Download ${ext.toUpperCase() || 'Asset'}`}</span>
           </button>
         </div>
+
+        {loadingEntries && (
+          <div className="absolute bottom-0 left-0 right-0 px-1 pb-0.5">
+            <M3WavyLinearProgress label="Reading archive contents" height={6} />
+          </div>
+        )}
       </div>
 
       {/* Main Body */}
@@ -1226,41 +1236,50 @@ export function BinaryAssetViewer({ file, t }: BinaryAssetViewerProps) {
         <div className="space-y-4 flex-1">
           {/* Metadata Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="bg-[#18191c] border border-[#43474e]/40 rounded-2xl p-4">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8e9199] block mb-1">
+            <div className="bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/50 rounded-2xl p-4">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1">
                 File Size
               </span>
-              <span className="text-lg font-mono font-bold text-white">{formatBytes(file.size)}</span>
-              <span className="text-[11px] text-[#6e7179] block mt-0.5">{file.size.toLocaleString()} bytes</span>
+              <span className="text-lg font-mono font-bold text-[var(--md-sys-color-on-surface)]">{formatBytes(file.size)}</span>
+              <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] block mt-0.5">{file.size.toLocaleString()} bytes</span>
             </div>
 
-            <div className="bg-[#18191c] border border-[#43474e]/40 rounded-2xl p-4">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8e9199] block mb-1">
+            <div className="bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/50 rounded-2xl p-4">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1">
                 Type
               </span>
-              <span className="text-sm font-semibold text-[#a8c7fa] block truncate">{getTypeDescription()}</span>
-              <span className="text-[11px] text-[#6e7179] font-mono block mt-0.5">.{ext}</span>
+              <span className="text-sm font-semibold text-[var(--md-sys-color-primary)] block truncate">{getTypeDescription()}</span>
+              <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] font-mono block mt-0.5">.{ext}</span>
             </div>
 
-            <div className="bg-[#18191c] border border-[#43474e]/40 rounded-2xl p-4">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8e9199] block mb-1">
+            <div className="bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/50 rounded-2xl p-4">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1">
                 Security & Status
               </span>
-              <span className="text-sm font-semibold text-[#b4f3b7] flex items-center gap-1">
+              <span className="text-sm font-semibold text-[#1e8e3e] dark:text-[#b4f3b7] flex items-center gap-1">
                 <M3Icon name="verified_user" size={15} /> Safe Binary
               </span>
-              <span className="text-[11px] text-[#6e7179] block mt-0.5">Sandboxed Virtual FS</span>
+              <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] block mt-0.5">Sandboxed Virtual FS</span>
             </div>
 
-            <div className="bg-[#18191c] border border-[#43474e]/40 rounded-2xl p-4">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8e9199] block mb-1">
+            <div className="bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/50 rounded-2xl p-4">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1">
                 Internal Entries
               </span>
-              <span className="text-lg font-mono font-bold text-white">
-                {loadingEntries ? 'Reading...' : entries.length > 0 ? entries.length : 'N/A'}
+              <span className="text-lg font-mono font-bold text-[var(--md-sys-color-on-surface)] flex items-center gap-2">
+                {loadingEntries ? (
+                  <>
+                    <M3WavyCircularProgress size={16} strokeWidth={4} label="Reading archive entries" className="text-[var(--md-sys-color-primary)]" />
+                    <span className="text-sm font-medium text-[var(--md-sys-color-primary)]">Reading...</span>
+                  </>
+                ) : entries.length > 0 ? (
+                  entries.length
+                ) : (
+                  'N/A'
+                )}
               </span>
-              <span className="text-[11px] text-[#6e7179] block mt-0.5">
-                {isArchive ? (entries.length > 0 ? 'Archive contents mapped' : 'Monolithic archive') : 'Non-archive binary'}
+              <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] block mt-0.5">
+                {isArchive ? (entries.length > 0 ? 'Archive contents mapped' : loadingEntries ? 'Inspecting archive...' : 'Monolithic archive') : 'Non-archive binary'}
               </span>
             </div>
           </div>

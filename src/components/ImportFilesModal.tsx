@@ -13,7 +13,7 @@ import {
   extractZipInBrowser,
 } from '../utils/fileSystem';
 import { convertFileToVFile } from '../utils/dragDropHandler';
-import { M3Icon, M3IconButton, M3Badge, M3Button } from './M3Components';
+import { M3Icon, M3IconButton, M3Badge, M3Button, M3WavyLinearProgress } from './M3Components';
 import { Translations } from '../utils/i18n';
 import { useDialogAnimation } from '../utils/useDialogAnimation';
 
@@ -53,6 +53,8 @@ export function ImportFilesModal({
   const [zipModes, setZipModes] = useState<Record<string, 'extract' | 'archive'>>({});
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingProgress, setProcessingProgress] = useState({ current: 0, total: 0 });
+  const [processingLabel, setProcessingLabel] = useState('');
+  const [processingPercent, setProcessingPercent] = useState(0);
 
   // Initialize modal state whenever it opens or files change
   useEffect(() => {
@@ -61,6 +63,8 @@ export function ImportFilesModal({
       setTargetDir(defaultDirectory ? defaultDirectory.replace(/^\/+|\/+$/g, '') : '');
       setIsProcessing(false);
       setProcessingProgress({ current: 0, total: 0 });
+      setProcessingLabel('');
+      setProcessingPercent(0);
 
       // Detect and initialize mode for any .zip files (defaulting to extract with interactive prompt)
       const initialZipModes: Record<string, 'extract' | 'archive'> = {};
@@ -192,6 +196,8 @@ export function ImportFilesModal({
 
     setIsProcessing(true);
     setProcessingProgress({ current: 0, total: validItems.length });
+    setProcessingLabel('Preparing import...');
+    setProcessingPercent(0);
 
     try {
       const convertedFiles: VFile[] = [];
@@ -201,10 +207,15 @@ export function ImportFilesModal({
         const item = validItems[i];
         const isZip = item.ext === 'zip';
         const zipMode = zipModes[item.file.name] || 'extract';
+        setProcessingLabel(`Processing ${item.file.name}...`);
 
         if (isZip && zipMode === 'extract') {
           // Extract internal files & folders from within the ZIP into destination directory
-          const extracted = await extractZipInBrowser(item.file);
+          const extracted = await extractZipInBrowser(item.file, (p) => {
+            const overall = ((i + p.percent / 100) / validItems.length) * 100;
+            setProcessingPercent(Math.round(overall));
+            setProcessingLabel(p.currentFile ? `Extracting ${p.currentFile}` : `Extracting ${item.file.name}...`);
+          });
           for (const [relPath, extractedFile] of Object.entries(extracted)) {
             let finalPath = cleanTarget ? `${cleanTarget}/${relPath}` : relPath;
             finalPath = normalizePath(finalPath);
@@ -263,6 +274,7 @@ export function ImportFilesModal({
         }
 
         setProcessingProgress({ current: i + 1, total: validItems.length });
+        setProcessingPercent(Math.round(((i + 1) / validItems.length) * 100));
       }
 
       onImport(convertedFiles, cleanTarget);
@@ -271,6 +283,7 @@ export function ImportFilesModal({
       console.error('Import processing error:', err);
     } finally {
       setIsProcessing(false);
+      setProcessingLabel('');
     }
   };
 
@@ -279,26 +292,26 @@ export function ImportFilesModal({
   return (
     <div
       onClick={triggerClose}
-      className={`fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] bg-black/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-hidden ${backdropClass}`}
+      className={`fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] bg-[var(--md-sys-color-scrim)]/55 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4 overflow-hidden ${backdropClass}`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/60 rounded-2xl sm:rounded-3xl w-full max-w-xl max-h-full sm:max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] w-full max-w-xl max-h-full sm:max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden ${dialogClass}`}
       >
         {/* Header */}
-        <div className="p-3.5 sm:p-5 border-b border-[#d8dae5] dark:border-[#43474e]/30 flex items-center justify-between gap-2 shrink-0 bg-[#f8fafd] dark:bg-[#1e1f22]/50">
+        <div className="p-3.5 sm:p-5 border-b border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between gap-2 shrink-0 bg-[var(--md-sys-color-surface-container)]">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[#e8ebf3] dark:bg-[#00468b]/30 border border-[#0b57d0]/20 dark:border-[#a8c7fa]/20 flex items-center justify-center shrink-0">
-              <M3Icon name="upload_file" size={22} className="text-[#0b57d0] dark:text-[#a8c7fa]" />
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+              <M3Icon name="upload_file" size={22} />
             </div>
             <div className="min-w-0 flex-1">
-              <h2 className="text-sm sm:text-base font-bold text-[#191c20] dark:text-white flex items-center gap-2 flex-wrap">
+              <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)] flex items-center gap-2 flex-wrap">
                 <span>Import Files</span>
                 <M3Badge variant="primary">
                   {filesToImport.length} file{filesToImport.length === 1 ? '' : 's'}
                 </M3Badge>
               </h2>
-              <p className="text-[11px] sm:text-xs text-[#5d6168] dark:text-[#8e9199] leading-snug">
+              <p className="text-[11px] sm:text-xs text-[var(--md-sys-color-on-surface-variant)] leading-snug">
                 Add assets, libraries, or scripts without replacing existing code
               </p>
             </div>
@@ -324,17 +337,17 @@ export function ImportFilesModal({
               <button
                 type="button"
                 onClick={() => setLimitMode('25mb')}
-                className={`py-2 px-2.5 rounded-xl text-xs font-medium cursor-pointer transition-colors border text-left flex flex-col gap-0.5 ${
+                className={`py-2 px-2.5 rounded-2xl text-xs font-medium cursor-pointer transition-colors border text-left flex flex-col gap-0.5 ${
                   limitMode === '25mb'
-                    ? 'bg-[#0b57d0] dark:bg-[#a8c7fa] text-white dark:text-[#003062] border-transparent font-semibold shadow-xs'
-                    : 'bg-white dark:bg-[#2b2d30] text-[#44474e] dark:text-[#c4c6d0] border-[#d8dae5] dark:border-[#43474e]/50 hover:bg-[#e8ebf3]'
+                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] border-transparent font-semibold shadow-xs'
+                    : 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)]'
                 }`}
               >
                 <span className="font-bold flex items-center gap-1">
-                  <M3Icon name="check_circle" size={13} className={limitMode === '25mb' ? 'text-white' : 'opacity-0'} />
+                  <M3Icon name="check_circle" size={13} className={limitMode === '25mb' ? 'text-current' : 'opacity-0'} />
                   <span>25 MB (Web & Standard)</span>
                 </span>
-                <span className={`text-[10px] leading-tight ${limitMode === '25mb' ? 'text-white/80 dark:text-[#003062]/80' : 'text-[#74777f] dark:text-[#8e9199]'}`}>
+                <span className={`text-[10px] leading-tight ${limitMode === '25mb' ? 'opacity-85' : 'text-[var(--md-sys-color-on-surface-variant)]'}`}>
                   Strict limit enforced by GitHub Web UI &amp; Contents API
                 </span>
               </button>
@@ -342,17 +355,17 @@ export function ImportFilesModal({
               <button
                 type="button"
                 onClick={() => setLimitMode('100mb')}
-                className={`py-2 px-2.5 rounded-xl text-xs font-medium cursor-pointer transition-colors border text-left flex flex-col gap-0.5 ${
+                className={`py-2 px-2.5 rounded-2xl text-xs font-medium cursor-pointer transition-colors border text-left flex flex-col gap-0.5 ${
                   limitMode === '100mb'
-                    ? 'bg-[#0b57d0] dark:bg-[#a8c7fa] text-white dark:text-[#003062] border-transparent font-semibold shadow-xs'
-                    : 'bg-white dark:bg-[#2b2d30] text-[#44474e] dark:text-[#c4c6d0] border-[#d8dae5] dark:border-[#43474e]/50 hover:bg-[#e8ebf3]'
+                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] border-transparent font-semibold shadow-xs'
+                    : 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)]'
                 }`}
               >
                 <span className="font-bold flex items-center gap-1">
-                  <M3Icon name="check_circle" size={13} className={limitMode === '100mb' ? 'text-white' : 'opacity-0'} />
+                  <M3Icon name="check_circle" size={13} className={limitMode === '100mb' ? 'text-current' : 'opacity-0'} />
                   <span>100 MB (Git API Max)</span>
                 </span>
-                <span className={`text-[10px] leading-tight ${limitMode === '100mb' ? 'text-white/80 dark:text-[#003062]/80' : 'text-[#74777f] dark:text-[#8e9199]'}`}>
+                <span className={`text-[10px] leading-tight ${limitMode === '100mb' ? 'opacity-85' : 'text-[var(--md-sys-color-on-surface-variant)]'}`}>
                   Maximum ceiling supported by Git Database Blobs &amp; push
                 </span>
               </button>
@@ -665,15 +678,23 @@ export function ImportFilesModal({
         </div>
 
         {/* Footer */}
-        <div className="p-3.5 sm:p-5 border-t border-[#d8dae5] dark:border-[#43474e]/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 shrink-0 bg-[#f8fafd] dark:bg-[#1e1f22]/50">
-          <div className="text-[11px] sm:text-xs text-[#5d6168] dark:text-[#8e9199] min-w-0">
+        <div className="p-3.5 sm:p-5 border-t border-[var(--md-sys-color-outline-variant)]/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 shrink-0 bg-[var(--md-sys-color-surface-container)]">
+          <div className="text-[11px] sm:text-xs text-[var(--md-sys-color-on-surface-variant)] min-w-0 flex-1">
             {isProcessing ? (
-              <span className="flex items-center gap-1.5 font-medium text-[#0b57d0] dark:text-[#a8c7fa]">
-                <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin shrink-0" />
-                <span className="truncate">
-                  Processing {processingProgress.current} of {processingProgress.total}...
-                </span>
-              </span>
+              <div className="space-y-1.5 min-w-0 pr-2">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[var(--md-sys-color-primary)]">
+                  <span className="truncate min-w-0">{processingLabel || `Processing ${processingProgress.current} of ${processingProgress.total}...`}</span>
+                  <span className="shrink-0 font-mono tabular-nums">
+                    {processingProgress.current}/{processingProgress.total}
+                  </span>
+                </div>
+                <M3WavyLinearProgress
+                  value={processingPercent}
+                  showValue
+                  label="Importing files"
+                  height={8}
+                />
+              </div>
             ) : (
               <span>Your existing project code will remain intact.</span>
             )}
@@ -693,6 +714,7 @@ export function ImportFilesModal({
               variant="filled"
               size="sm"
               icon="upload_file"
+              loading={isProcessing}
               onClick={handleStartImport}
               disabled={isProcessing || fileAnalysis.validFilesCount === 0}
               className="whitespace-nowrap flex-1 sm:flex-initial"

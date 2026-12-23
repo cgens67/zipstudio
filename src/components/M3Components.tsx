@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { M3WavyCircularProgress } from './M3Loading';
 
 /**
  * Google Material Symbols Rounded Icon with FILL 1
@@ -52,34 +53,39 @@ export function M3Button({
   ...props
 }: M3ButtonProps) {
   const baseClasses =
-    'm3-morph-btn inline-flex items-center justify-center font-medium whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed select-none';
+    'm3-morph-btn inline-flex items-center justify-center font-semibold tracking-[0.01em] whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed select-none transition-all';
 
   const sizeClasses = {
-    sm: 'text-xs px-3.5 py-1.5 gap-1.5',
-    md: 'text-sm px-4 py-2 gap-2',
-    lg: 'text-base px-5 py-2.5 gap-2.5',
+    sm: 'text-xs px-3.5 py-1.5 gap-1.5 min-h-[32px]',
+    md: 'text-sm px-4 py-2 gap-2 min-h-[40px]',
+    lg: 'text-base px-6 py-2.5 gap-2.5 min-h-[48px]',
   }[size];
 
   const variantClasses = {
     filled:
-      'bg-[#0b57d0] text-white hover:bg-[#0842a0] hover:shadow-md active:bg-[#063380] dark:bg-[#a8c7fa] dark:text-[#003062] dark:hover:bg-[#c2e7ff] dark:active:bg-[#a8c7fa]',
+      'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] hover:brightness-105 hover:shadow-md active:brightness-95',
     tonal:
-      'bg-[#f0f2f8] text-[#191c20] hover:bg-[#e4e7ef] border border-[#d8dae5] dark:bg-[#2b2d30] dark:text-[#e2e2e6] dark:hover:bg-[#383a3e] dark:border-[#43474e]/40',
+      'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] hover:brightness-95 dark:hover:brightness-110 border border-[var(--md-sys-color-outline-variant)]/40',
     outlined:
-      'bg-transparent text-[#0b57d0] border border-[#d8dae5] hover:bg-[#0b57d0]/10 hover:border-[#0b57d0] dark:text-[#a8c7fa] dark:border-[#43474e] dark:hover:bg-[#a8c7fa]/10 dark:hover:border-[#a8c7fa]',
-    text: 'bg-transparent text-[#0b57d0] hover:bg-[#0b57d0]/10 dark:text-[#a8c7fa] dark:hover:bg-[#a8c7fa]/10',
+      'bg-transparent text-[var(--md-sys-color-primary)] border border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-primary)]/10 hover:border-[var(--md-sys-color-primary)]',
+    text: 'bg-transparent text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary)]/10',
     danger:
-      'bg-[#ba1a1a] text-white hover:bg-[#93000a] dark:bg-[#ffb4ab] dark:text-[#690005] dark:hover:bg-[#ffdad6]',
+      'bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)] hover:brightness-95',
   }[variant];
 
   return (
     <button
       className={`${baseClasses} ${sizeClasses} ${variantClasses} ${className}`}
       disabled={disabled || loading}
+      aria-busy={loading || undefined}
       {...props}
     >
       {loading ? (
-        <span className="inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin shrink-0" />
+        <M3WavyCircularProgress
+          size={size === 'sm' ? 14 : size === 'lg' ? 18 : 16}
+          strokeWidth={3.6}
+          label="Loading"
+        />
       ) : icon ? (
         <M3Icon name={icon} size={size === 'sm' ? 16 : size === 'lg' ? 22 : 18} className="shrink-0" />
       ) : null}
@@ -108,30 +114,33 @@ export function M3IconButton({
   ...props
 }: M3IconButtonProps) {
   const sizeClasses = {
-    sm: 'w-7 h-7',
+    sm: 'w-8 h-8',
     md: 'w-9 h-9',
     lg: 'w-11 h-11',
   }[size];
 
   const iconSizes = {
-    sm: 16,
+    sm: 17,
     md: 20,
     lg: 24,
   }[size];
 
   const variantClasses = {
     standard:
-      'text-[#5d6168] hover:text-[#191c20] hover:bg-black/5 active:bg-black/10 dark:text-[#c4c6d0] dark:hover:text-white dark:hover:bg-white/10 dark:active:bg-white/15',
-    filled: 'bg-[#0b57d0] text-white hover:bg-[#0842a0] dark:bg-[#a8c7fa] dark:text-[#003062] dark:hover:bg-[#c2e7ff]',
-    tonal: 'bg-[#f0f2f8] text-[#191c20] hover:bg-[#e4e7ef] dark:bg-[#2b2d30] dark:text-[#e2e2e6] dark:hover:bg-[#383a3e]',
-    outlined: 'border border-[#d8dae5] text-[#191c20] hover:bg-black/5 dark:border-[#43474e] dark:text-[#e2e2e6] dark:hover:bg-white/5',
+      'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-on-surface)]/8 active:bg-[var(--md-sys-color-on-surface)]/14',
+    filled:
+      'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] hover:brightness-105 shadow-xs',
+    tonal:
+      'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] hover:brightness-95 dark:hover:brightness-110',
+    outlined:
+      'border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-on-surface)]/8',
   }[variant];
 
   return (
     <button
       aria-label={label}
       title={label}
-      className={`m3-icon-morph-btn inline-flex items-center justify-center cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none ${sizeClasses} ${variantClasses} ${className}`}
+      className={`m3-icon-morph-btn inline-flex items-center justify-center cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none ${sizeClasses} ${variantClasses} ${className}`}
       disabled={disabled}
       {...props}
     >
@@ -151,20 +160,20 @@ export function M3Badge({
 }) {
   const colorClasses = {
     primary:
-      'bg-[#d3e3fd] text-[#041e49] border border-[#0b57d0]/20 dark:bg-[#00468b] dark:text-[#d6e3ff] dark:border-[#a8c7fa]/30',
+      'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-primary)]/20',
     secondary:
-      'bg-[#f0f2f8] text-[#191c20] border border-[#d8dae5] dark:bg-[#2b2d30] dark:text-[#c4c6d0] dark:border-[#43474e]',
+      'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)]',
     success:
-      'bg-[#c4eed0] text-[#072711] border border-[#1b873f]/20 dark:bg-[#0f5223] dark:text-[#b4f3b7] dark:border-[#308745]',
+      'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] border border-[var(--md-sys-color-tertiary)]/25',
     warning:
-      'bg-[#ffdf99] text-[#261900] border border-[#7e5700]/20 dark:bg-[#5b3f00] dark:text-[#ffdf9e] dark:border-[#9b6f00]',
+      'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] border border-[var(--md-sys-color-warning)]/25',
     error:
-      'bg-[#ffdad6] text-[#410002] border border-[#ba1a1a]/20 dark:bg-[#690005] dark:text-[#ffdad6] dark:border-[#ba1a1a]',
+      'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border border-[var(--md-sys-color-error)]/25',
   }[variant];
 
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${colorClasses} ${className}`}
+      className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold leading-tight ${colorClasses} ${className}`}
     >
       {children}
     </span>
@@ -183,7 +192,7 @@ export function M3Card({
   const elevClass = `m3-elevation-${elevation}`;
   return (
     <div
-      className={`bg-[#1e1f22] border border-[#43474e]/60 rounded-2xl ${elevClass} ${className}`}
+      className={`bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[20px] ${elevClass} ${className}`}
     >
       {children}
     </div>
@@ -191,4 +200,13 @@ export function M3Card({
 }
 
 export { M3Switch } from './M3Switch';
+export {
+  M3MorphLoader,
+  M3WavyLinearProgress,
+  M3WavyCircularProgress,
+  M3LinearProgress,
+  M3Skeleton,
+  M3SkeletonList,
+  M3LoadingOverlay,
+} from './M3Loading';
 

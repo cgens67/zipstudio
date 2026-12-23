@@ -596,18 +596,20 @@ export function Editor({
 
   if (!displayFile) {
     return (
-      <div className="flex-1 h-full bg-[#1e1f22] flex flex-col items-center justify-center text-[#8e9199] p-8">
-        <M3Icon name="code" size={56} className="text-[#a8c7fa]/30 mb-4" />
-        <h3 className="text-base font-medium text-[#e2e2e6] mb-1">{t.noFileOpen}</h3>
+      <div className="flex-1 h-full bg-[var(--md-sys-color-surface-container-lowest)] flex flex-col items-center justify-center text-[var(--md-sys-color-on-surface-variant)] p-8">
+        <div className="w-16 h-16 rounded-[24px] bg-[var(--md-sys-color-primary-container)]/50 text-[var(--md-sys-color-primary)] flex items-center justify-center mb-4">
+          <M3Icon name="code" size={36} />
+        </div>
+        <h3 className="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1">{t.noFileOpen}</h3>
         <p className="text-xs max-w-sm text-center">{t.noFileOpenDesc}</p>
       </div>
     );
   }
 
   return (
-    <div className="flex-1 h-full bg-[#1e1f22] flex flex-col overflow-hidden select-none">
+    <div className="flex-1 h-full bg-[var(--md-sys-color-surface-container-lowest)] flex flex-col overflow-hidden select-none">
       {/* Tabs Bar */}
-      <div className="h-9 bg-[#18191c] border-b border-[#43474e]/40 flex items-center overflow-x-auto no-scrollbar shrink-0">
+      <div className="h-10 bg-[var(--md-sys-color-surface-container)] border-b border-[var(--md-sys-color-outline-variant)]/60 flex items-center overflow-x-auto no-scrollbar shrink-0 px-1.5 gap-1">
         {openTabs.map((path) => {
           const liveFile = files[path];
           const deletedBaseFile = !liveFile ? baseFiles[path] : undefined;
@@ -618,16 +620,16 @@ export function Editor({
             <div
               key={path}
               onClick={() => onSelectTab(path)}
-              className={`h-full px-3 flex items-center gap-2 text-xs border-r border-[#43474e]/30 cursor-pointer select-none group transition-colors shrink-0 ${
+              className={`h-8 px-3 rounded-full flex items-center gap-2 text-xs cursor-pointer select-none group transition-all shrink-0 ${
                 isActive
-                  ? 'bg-[#1e1f22] text-[#a8c7fa] border-t-2 border-t-[#a8c7fa] font-medium'
-                  : 'text-[#c4c6d0] hover:bg-white/5 hover:text-white'
+                  ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                  : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70 hover:text-[var(--md-sys-color-on-surface)]'
               }`}
             >
               <M3Icon
                 name={tabFile.isBinary ? 'image' : deletedBaseFile ? 'delete_outline' : 'description'}
                 size={14}
-                className={deletedBaseFile ? 'text-[#ff8585]' : isActive ? 'text-[#a8c7fa]' : 'text-[#8e9199]'}
+                className={deletedBaseFile ? 'text-[var(--md-sys-color-error)]' : isActive ? 'text-[var(--md-sys-color-on-secondary-container)]' : 'text-[var(--md-sys-color-on-surface-variant)]'}
               />
               <span
                 className={`truncate max-w-[140px] font-mono text-[11px] ${
@@ -642,7 +644,7 @@ export function Editor({
                   e.stopPropagation();
                   onCloseTab(path);
                 }}
-                className="w-4 h-4 rounded flex items-center justify-center opacity-60 hover:opacity-100 hover:bg-white/10 text-xs"
+                className="w-4 h-4 rounded-full flex items-center justify-center opacity-60 hover:opacity-100 hover:bg-[var(--md-sys-color-on-surface)]/12 text-xs cursor-pointer"
                 title={t.close}
               >
                 ✕
@@ -653,13 +655,13 @@ export function Editor({
       </div>
 
       {/* Editor Controls & Hotkeys Bar */}
-      <div className="h-9 px-3 bg-[#1e1f22] border-b border-[#43474e]/30 flex items-center justify-between text-xs shrink-0 gap-2 overflow-x-auto no-scrollbar">
+      <div className="h-10 px-3 bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/50 flex items-center justify-between text-xs shrink-0 gap-2 overflow-x-auto no-scrollbar">
         <div className="flex items-center gap-2 truncate shrink-0">
-          <span className="text-[#a8c7fa] font-mono font-medium truncate max-w-[180px]">
+          <span className="text-[var(--md-sys-color-primary)] font-mono font-semibold truncate max-w-[180px]">
             {displayFile.path}
           </span>
           <M3Badge variant="secondary">{lang.toUpperCase()}</M3Badge>
-          <span className="text-[#8e9199] text-[11px] shrink-0 font-mono">
+          <span className="text-[var(--md-sys-color-on-surface-variant)] text-[11px] shrink-0 font-mono">
             {lineCount} {t.linesLabel}
           </span>
 
@@ -717,10 +719,10 @@ export function Editor({
               type="button"
               onClick={() => onToggleDiffMode(!isDiffActive)}
               aria-pressed={isDiffActive}
-              className={`px-2 py-0.5 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer ${
                 isDiffActive
-                  ? 'bg-[#0b57d0] text-white dark:bg-[#a8c7fa] dark:text-[#003062] font-semibold'
-                  : 'bg-[#2b2d30] text-[#ffd54f] hover:text-white border border-[#ffd54f]/30'
+                  ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold shadow-xs'
+                  : 'bg-[#fef3c7] text-[#78350f] border border-[#d97706]/30 hover:bg-[#fde68a] dark:bg-[var(--md-sys-color-surface-container-highest)] dark:text-[#ffd54f] dark:border-[#ffd54f]/30 dark:hover:text-white'
               }`}
               title={isDiffActive ? 'Exit Diff Mode and edit code' : 'View Diff against baseline'}
             >
@@ -749,30 +751,36 @@ export function Editor({
 
           {/* Syntax Highlighting Toggle */}
           <button
+            type="button"
             onClick={() => setSyntaxHighlighting(!syntaxHighlighting)}
-            className={`px-2 py-0.5 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+            aria-label={t.syntaxHighlighting}
+            aria-pressed={syntaxHighlighting}
+            className={`px-2 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
               syntaxHighlighting
-                ? 'bg-[#00468b]/40 text-[#a8c7fa] border border-[#a8c7fa]/30 font-semibold'
-                : 'bg-[#2b2d30] text-[#8e9199] hover:text-white'
+                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold'
+                : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
             }`}
             title={t.syntaxHighlighting}
           >
-            <M3Icon name="palette" size={13} />
-            <span className="hidden sm:inline">{t.syntaxHighlighting}</span>
+            <M3Icon name="palette" size={14} />
+            <span className="hidden 2xl:inline">{t.syntaxHighlighting}</span>
           </button>
 
           {/* Plain English Mode Toggle (Trilingual) */}
           <button
+            type="button"
             onClick={() => setPlainEnglishMode(!plainEnglishMode)}
-            className={`px-2 py-0.5 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+            aria-label={t.plainEnglish}
+            aria-pressed={plainEnglishMode}
+            className={`px-2 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
               plainEnglishMode
-                ? 'bg-[#a8c7fa] text-[#003062] font-semibold'
-                : 'bg-[#2b2d30] text-[#c4c6d0] hover:text-white hover:bg-[#383a3e]'
+                ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold'
+                : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
             }`}
             title={t.plainEnglishDesc}
           >
-            <M3Icon name="translate" size={13} />
-            <span className="hidden md:inline">{t.plainEnglish}</span>
+            <M3Icon name="translate" size={14} />
+            <span className="hidden 2xl:inline">{t.plainEnglish}</span>
           </button>
 
           {/* Font Size controls */}
@@ -1276,14 +1284,14 @@ export function Editor({
       </div>
 
       {/* Editor Status Bar */}
-      <div className="h-6 px-3 bg-[#18191c] border-t border-[#43474e]/30 flex items-center justify-between text-[11px] text-[#8e9199] shrink-0 font-mono whitespace-nowrap overflow-x-auto no-scrollbar gap-4">
+      <div className="h-6 px-3 bg-[var(--md-sys-color-surface-container-low)] border-t border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between text-[11px] text-[var(--md-sys-color-on-surface-variant)] shrink-0 font-mono whitespace-nowrap overflow-x-auto no-scrollbar gap-4">
         <div className="flex items-center gap-3 shrink-0">
           {isDiffActive && fileDiff ? (
-            <span className="text-[#a8c7fa] font-semibold">
+            <span className="text-[var(--md-sys-color-primary)] font-semibold">
               DIFF MODE (+{fileDiff.additions} / -{fileDiff.deletions})
             </span>
           ) : (
-            <span className="text-[#a8c7fa]">
+            <span className="text-[var(--md-sys-color-primary)] font-medium">
               {t.linesLabel} {cursorPos.line}, {t.spaces} {cursorPos.col}
             </span>
           )}
@@ -1291,8 +1299,8 @@ export function Editor({
           <span>UTF-8</span>
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          <span className="text-white font-semibold">{lang.toUpperCase()}</span>
-          <span className="flex items-center gap-1 text-[#b4f3b7]">
+          <span className="text-[var(--md-sys-color-on-surface)] font-semibold">{lang.toUpperCase()}</span>
+          <span className="flex items-center gap-1 text-[#0a6640] dark:text-[#b4f3b7]">
             <M3Icon name="cloud_done" size={12} /> {t.ready}
           </span>
         </div>

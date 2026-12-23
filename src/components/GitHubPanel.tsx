@@ -4,7 +4,15 @@
  */
 
 import React, { useState, useRef, useMemo, useEffect } from 'react';
-import { M3Icon, M3IconButton, M3Button, M3Badge } from './M3Components';
+import {
+  M3Icon,
+  M3IconButton,
+  M3Button,
+  M3Badge,
+  M3MorphLoader,
+  M3WavyLinearProgress,
+  M3WavyCircularProgress,
+} from './M3Components';
 import { M3Switch } from './M3Switch';
 import { M3Dropdown, DropdownOption } from './M3Dropdown';
 import {
@@ -411,9 +419,9 @@ export function GitHubPanel({
   // REAL AUTHENTICATED VIEW
   // -------------------------------------------------------------
   return (
-    <aside className="w-full h-full bg-white dark:bg-[#18191c] border-r border-[#d8dae5] dark:border-[#43474e]/40 flex flex-col shrink-0 overflow-hidden text-[#191c20] dark:text-[#e2e2e6]">
+    <aside className="w-full h-full m3-surface-panel flex flex-col shrink-0 overflow-hidden text-[var(--md-sys-color-on-surface)]">
       {/* Real GitHub User Header */}
-      <div className="p-3 bg-[#f8fafd] dark:bg-[#1e1f22] border-b border-[#d8dae5] dark:border-[#43474e]/30 flex items-center justify-between">
+      <div className="p-3 bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between">
         <a
           href={user?.htmlUrl || 'https://github.com'}
           target="_blank"
@@ -488,15 +496,15 @@ export function GitHubPanel({
         {repos.length > 0 && selectedRepo && (
           <>
             {isLoadingRepo ? (
-              <div className="w-full mt-2 p-2.5 rounded-xl bg-[#d3e3fd]/40 dark:bg-[#a8c7fa]/10 border border-[#0b57d0]/30 dark:border-[#a8c7fa]/30 text-xs">
-                <div className="flex items-center justify-between mb-1.5 text-[#0b57d0] dark:text-[#a8c7fa] font-medium gap-2">
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin shrink-0" />
+              <div className="w-full mt-2.5 p-3 rounded-2xl bg-[var(--md-sys-color-primary-container)]/35 border border-[var(--md-sys-color-primary)]/30 text-xs space-y-2">
+                <div className="flex items-center justify-between text-[var(--md-sys-color-primary)] font-semibold gap-2">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <M3MorphLoader size={20} tone="primary" label={t.loadingRepo} className="shrink-0" />
                     <span className="truncate">{t.loadingRepo}</span>
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
                     {repoLoadProgress && (
-                      <span className="font-mono text-[11px] text-[#191c20] dark:text-[#c4c6d0]">
+                      <span className="font-mono text-[11px] text-[var(--md-sys-color-on-surface)]">
                         {repoLoadProgress.loaded}/{repoLoadProgress.total}
                       </span>
                     )}
@@ -505,47 +513,42 @@ export function GitHubPanel({
                         type="button"
                         onClick={onCancelRepoLoad}
                         title={t.cancel}
-                        className="px-1.5 py-0.5 rounded bg-[#ba1a1a]/15 hover:bg-[#ba1a1a]/25 text-[#ba1a1a] dark:text-[#ffb4ab] text-[10px] font-semibold cursor-pointer transition-colors"
+                        className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-error-container)] hover:opacity-90 text-[var(--md-sys-color-on-error-container)] text-[10px] font-semibold cursor-pointer transition-opacity"
                       >
                         {t.cancel}
                       </button>
                     )}
                   </div>
                 </div>
+                <M3WavyLinearProgress
+                  value={
+                    repoLoadProgress && repoLoadProgress.total > 0
+                      ? Math.round((repoLoadProgress.loaded / repoLoadProgress.total) * 100)
+                      : undefined
+                  }
+                  showValue={Boolean(repoLoadProgress && repoLoadProgress.total > 0)}
+                  height={12}
+                  label={t.loadingRepo}
+                />
                 {repoLoadProgress && (
-                  <>
-                    <div className="w-full bg-[#d8dae5] dark:bg-[#1e1f22] h-1.5 rounded-full overflow-hidden mb-1.5">
-                      <div
-                        className="bg-[#0b57d0] dark:bg-[#a8c7fa] h-full transition-all duration-300 rounded-full"
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            Math.round(
-                              (repoLoadProgress.loaded / (repoLoadProgress.total || 1)) * 100
-                            )
-                          )}%`,
-                        }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] text-[#5d6168] dark:text-[#8e9199]">
-                      <span className="truncate max-w-[130px]" title={repoLoadProgress.currentFile}>
-                        {repoLoadProgress.currentFile ? repoLoadProgress.currentFile.split('/').pop() : ''}
-                      </span>
-                      <span className="shrink-0 text-[#7e5700] dark:text-[#ffd54f] font-mono">
-                        ~{repoLoadProgress.estimatedSecondsRemaining}s {t.estimatedRemaining}
-                      </span>
-                    </div>
-                  </>
+                  <div className="flex items-center justify-between text-[10px] text-[var(--md-sys-color-on-surface-variant)]">
+                    <span className="truncate max-w-[140px] font-mono" title={repoLoadProgress.currentFile}>
+                      {repoLoadProgress.currentFile ? repoLoadProgress.currentFile.split('/').pop() : ''}
+                    </span>
+                    <span className="shrink-0 text-[var(--md-sys-color-tertiary)] font-mono font-medium">
+                      ~{repoLoadProgress.estimatedSecondsRemaining}s {t.estimatedRemaining}
+                    </span>
+                  </div>
                 )}
               </div>
             ) : (
               <button
                 type="button"
                 onClick={onLoadRepoFiles}
-                className="w-full mt-2 py-1 px-2 rounded-lg bg-[#d3e3fd] hover:bg-[#c2e7ff] text-[#041e49] border border-[#0b57d0]/30 dark:bg-[#a8c7fa]/10 dark:hover:bg-[#a8c7fa]/20 dark:text-[#a8c7fa] dark:border-[#a8c7fa]/30 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                className="w-full mt-2.5 h-8 px-3 rounded-full bg-[var(--md-sys-color-secondary-container)] hover:opacity-90 text-[var(--md-sys-color-on-secondary-container)] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
               >
-                <M3Icon name="cloud_download" size={14} className="text-[#0b57d0] dark:text-[#a8c7fa]" />
-                <span>{t.loadRepoFiles} ({selectedRepo.name})</span>
+                <M3Icon name="cloud_download" size={15} />
+                <span className="truncate">{t.loadRepoFiles} ({selectedRepo.name})</span>
               </button>
             )}
           </>
@@ -899,9 +902,13 @@ export function GitHubPanel({
                   }}
                   disabled={isRefreshingCommits}
                   title="Refresh commit history from remote repository"
-                  className="p-1.5 rounded-lg bg-[#f0f2f8] hover:bg-[#e4e7ef] dark:bg-[#2b2d30] dark:hover:bg-[#383a3e] text-[#0b57d0] dark:text-[#a8c7fa] transition-colors cursor-pointer shrink-0 disabled:opacity-40"
+                  className="w-8 h-8 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-primary)] flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                 >
-                  <M3Icon name={isRefreshingCommits ? 'sync' : 'refresh'} size={16} className={isRefreshingCommits ? 'animate-spin' : ''} />
+                  {isRefreshingCommits ? (
+                    <M3WavyCircularProgress size={16} strokeWidth={2.5} label="Refreshing commits" />
+                  ) : (
+                    <M3Icon name="refresh" size={16} />
+                  )}
                 </button>
               </div>
             </div>
@@ -1132,7 +1139,7 @@ export function GitHubPanel({
                   >
                     {isExecutingReset ? (
                       <>
-                        <M3Icon name="sync" size={14} className="animate-spin" />
+                        <M3WavyCircularProgress size={14} strokeWidth={2} label="Executing reset" />
                         <span>Resetting...</span>
                       </>
                     ) : (
@@ -1375,7 +1382,7 @@ function AnimatedDiffModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e] rounded-2xl max-w-2xl w-full max-h-full sm:max-h-[85dvh] flex flex-col shadow-2xl overflow-hidden ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] max-w-2xl w-full max-h-full sm:max-h-[85dvh] flex flex-col shadow-2xl overflow-hidden ${dialogClass}`}
       >
         <div className="p-3 bg-[#f8fafd] dark:bg-[#2b2d30] border-b border-[#d8dae5] dark:border-[#43474e] flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -1448,7 +1455,7 @@ function AnimatedReviewPRModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e] rounded-2xl max-w-lg w-full p-5 shadow-2xl ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] max-w-lg w-full p-6 shadow-2xl ${dialogClass}`}
       >
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-sm font-semibold text-[#191c20] dark:text-white">{t.reviewPRTitle} #{pr.number}</h3>
@@ -1554,7 +1561,7 @@ function AnimatedNewRepoModal({
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
-        className={`bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e] rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] max-w-sm w-full p-6 shadow-2xl space-y-3 ${dialogClass}`}
       >
         <h3 className="text-sm font-semibold text-[#191c20] dark:text-white">{t.createRepoTitle}</h3>
         <input
@@ -1636,7 +1643,7 @@ function AnimatedNewBranchModal({
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
-        className={`bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e] rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] max-w-sm w-full p-6 shadow-2xl space-y-3 ${dialogClass}`}
       >
         <h3 className="text-sm font-semibold text-[#191c20] dark:text-white">{t.createBranchTitle}</h3>
         <p className="text-xs text-[#5d6168] dark:text-[#c4c6d0]">
@@ -1712,7 +1719,7 @@ function AnimatedNewPRModal({
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
-        className={`bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e] rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-3 ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] max-w-md w-full p-6 shadow-2xl space-y-3 ${dialogClass}`}
       >
         <h3 className="text-sm font-semibold text-[#191c20] dark:text-white">{t.newPR}</h3>
         <div className="flex items-center gap-2 text-xs">

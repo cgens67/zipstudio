@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useRef } from 'react';
-import 'material/switch/switch.js';
+import '@material/web/switch/switch.js';
 
 // JSX augmentation for React 18 & 19 TypeScript support of <md-switch>
 declare global {
@@ -47,8 +47,7 @@ export interface M3SwitchProps {
 }
 
 /**
- * Material Design 3 Expressive Switch Component
- * Powered by https://github.com/material-esm/material web components.
+ * Material Design 3 Switch Component powered by @material/web.
  */
 export function M3Switch({
   selected,
@@ -115,61 +114,20 @@ export function M3Switch({
         disabled={disabled}
         icons={icons}
         onClick={(e: React.MouseEvent) => e.stopPropagation()}
-        style={{
-          // MD3 custom properties styling for dark theme consistency
-          ['--md-sys-color-primary' as any]: '#a8c7fa',
-          ['--md-sys-color-on-primary' as any]: '#003062',
-          ['--md-sys-color-primary-container' as any]: '#00468b',
-          ['--md-sys-color-on-primary-container' as any]: '#d6e3ff',
-          ['--md-sys-color-surface' as any]: '#1e1f22',
-          ['--md-sys-color-surface-container-highest' as any]: '#2b2d30',
-          ['--md-sys-color-outline' as any]: '#8e9199',
-
-          // Selected interaction tokens (never purple #6750a4 on hold/press)
-          ['--md-switch-selected-handle-color' as any]: '#003062',
-          ['--md-switch-selected-hover-handle-color' as any]: '#00224a',
-          ['--md-switch-selected-focus-handle-color' as any]: '#003062',
-          ['--md-switch-selected-pressed-handle-color' as any]: '#001d3d',
-
-          ['--md-switch-selected-track-color' as any]: '#a8c7fa',
-          ['--md-switch-selected-focus-track-color' as any]: '#a8c7fa',
-          ['--md-switch-selected-hover-track-color' as any]: '#c2e7ff',
-          ['--md-switch-selected-pressed-track-color' as any]: '#79aef7',
-
-          ['--md-switch-selected-icon-color' as any]: '#003062',
-          ['--md-switch-selected-hover-icon-color' as any]: '#00224a',
-          ['--md-switch-selected-focus-icon-color' as any]: '#003062',
-          ['--md-switch-selected-pressed-icon-color' as any]: '#001d3d',
-
-          // Unselected interaction tokens
-          ['--md-switch-unselected-track-color' as any]: '#2b2d30',
-          ['--md-switch-unselected-focus-track-color' as any]: '#383a3e',
-          ['--md-switch-unselected-hover-track-color' as any]: '#383a3e',
-          ['--md-switch-unselected-pressed-track-color' as any]: '#43474e',
-
-          ['--md-switch-unselected-handle-color' as any]: '#8e9199',
-          ['--md-switch-unselected-hover-handle-color' as any]: '#c4c6d0',
-          ['--md-switch-unselected-focus-handle-color' as any]: '#c4c6d0',
-          ['--md-switch-unselected-pressed-handle-color' as any]: '#e2e2e6',
-
-          ['--md-switch-unselected-icon-color' as any]: '#1e1f22',
-          ['--md-switch-unselected-hover-icon-color' as any]: '#1e1f22',
-          ['--md-switch-unselected-focus-icon-color' as any]: '#1e1f22',
-          ['--md-switch-unselected-pressed-icon-color' as any]: '#1e1f22',
-
-          // Ripple tokens on hold/press
-          ['--md-switch-selected-ripple-color' as any]: '#a8c7fa',
-          ['--md-switch-unselected-ripple-color' as any]: '#8e9199',
-          ['--md-ripple-hover-color' as any]: '#a8c7fa',
-          ['--md-ripple-pressed-color' as any]: '#a8c7fa',
-          ['--md-ripple-focus-color' as any]: '#a8c7fa',
-        }}
       />
 
       {(label || sublabel) && (
         <div className="flex flex-col text-left">
-          {label && <span className="text-xs font-medium text-[#e2e2e6]">{label}</span>}
-          {sublabel && <span className="text-[11px] text-[#8e9199]">{sublabel}</span>}
+          {label && (
+            <span className="text-xs font-medium text-[var(--md-sys-color-on-surface)]">
+              {label}
+            </span>
+          )}
+          {sublabel && (
+            <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+              {sublabel}
+            </span>
+          )}
         </div>
       )}
     </div>

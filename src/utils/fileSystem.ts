@@ -524,22 +524,35 @@ export function filterFileTree(nodes: FileTreeNode[], query: string): FileTreeNo
   return filtered;
 }
 
+export interface ZipProgress {
+  loaded: number;
+  total: number;
+  percent: number;
+  currentFile?: string;
+}
+
 /**
  * Extracts a .zip file (ArrayBuffer or Blob) completely in the browser.
  */
-export async function extractZipInBrowser(zipData: ArrayBuffer | Blob): Promise<Record<string, VFile>> {
+export async function extractZipInBrowser(
+  zipData: ArrayBuffer | Blob,
+  onProgress?: (progress: ZipProgress) => void
+): Promise<Record<string, VFile>> {
   const zip = new JSZip();
   const loaded = await zip.loadAsync(zipData);
   const files: Record<string, VFile> = {};
 
-  const entries = Object.entries(loaded.files);
+  const entries = Object.entries(loaded.files).filter(
+    ([relativePath, zipEntry]) =>
+      !zipEntry.dir &&
+      !relativePath.startsWith('__MACOSX/') &&
+      !relativePath.includes('/.DS_Store') &&
+      relativePath !== '.DS_Store'
+  );
+  const total = entries.length;
+  let processed = 0;
 
   for (const [relativePath, zipEntry] of entries) {
-    // Skip macOS metadata and directory entries
-    if (zipEntry.dir || relativePath.startsWith('__MACOSX/') || relativePath.includes('/.DS_Store') || relativePath === '.DS_Store') {
-      continue;
-    }
-
     const normalizedPath = normalizePath(relativePath);
     const ext = getFileExtension(normalizedPath);
     let isBinary = isBinaryExtension(ext);
@@ -594,6 +607,16 @@ export async function extractZipInBrowser(zipData: ArrayBuffer | Blob): Promise<
       lastModified: zipEntry.date.getTime() || Date.now(),
       mode,
     };
+
+    processed += 1;
+    if (onProgress) {
+      onProgress({
+        loaded: processed,
+        total,
+        percent: total > 0 ? Math.round((processed / total) * 100) : 100,
+        currentFile: normalizedPath,
+      });
+    }
   }
 
   return files;
@@ -602,10 +625,14 @@ export async function extractZipInBrowser(zipData: ArrayBuffer | Blob): Promise<
 /**
  * Packages the current virtual file system back into a .zip Blob.
  */
-export async function packageZipFromFiles(files: Record<string, VFile>): Promise<Blob> {
+export async function packageZipFromFiles(
+  files: Record<string, VFile>,
+  onProgress?: (progress: ZipProgress) => void
+): Promise<Blob> {
   const zip = new JSZip();
+  const entries = Object.entries(files);
 
-  for (const [path, file] of Object.entries(files)) {
+  for (const [path, file] of entries) {
     const isBin = file.isBinary || isBinaryExtension(getFileExtension(path)) || file.content.startsWith('data:');
     if (file.content.startsWith('data:')) {
       const commaIndex = file.content.indexOf(',');
@@ -618,11 +645,23 @@ export async function packageZipFromFiles(files: Record<string, VFile>): Promise
     }
   }
 
-  return await zip.generateAsync({
-    type: 'blob',
-    compression: 'DEFLATE',
-    compressionOptions: { level: 6 },
-  });
+  return await zip.generateAsync(
+    {
+      type: 'blob',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+    },
+    (metadata) => {
+      if (onProgress) {
+        onProgress({
+          loaded: Math.round(metadata.percent),
+          total: 100,
+          percent: Math.round(metadata.percent),
+          currentFile: metadata.currentFile || undefined,
+        });
+      }
+    }
+  );
 }
 
 

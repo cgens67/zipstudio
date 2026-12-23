@@ -42,7 +42,7 @@ export function M3Dropdown<T = string>({
   label,
   placeholder = 'Select option...',
   icon,
-  iconColor = 'text-[#a8c7fa]',
+  iconColor = 'text-[var(--md-sys-color-primary)]',
   disabled = false,
   className = '',
   menuClassName = '',
@@ -150,7 +150,7 @@ export function M3Dropdown<T = string>({
       {label && (
         <label
           htmlFor={dropdownId}
-          className="block text-[11px] font-semibold uppercase tracking-wider text-[#8e9199] mb-1"
+          className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-1"
         >
           {label}
         </label>
@@ -162,12 +162,12 @@ export function M3Dropdown<T = string>({
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setIsOpen(!isOpen)}
-        className={`w-full flex items-center justify-between gap-2 rounded-xl border border-[#d8dae5] dark:border-[#43474e]/50 bg-[#f8fafd] dark:bg-[#1e1f22] text-left transition-all cursor-pointer ${
-          isSmall ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-xs'
+        className={`w-full flex items-center justify-between gap-2 rounded-2xl border bg-[var(--md-sys-color-surface-container-low)] text-left transition-all duration-200 cursor-pointer ${
+          isSmall ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2 text-xs'
         } ${
           isOpen
-            ? 'border-[#0b57d0] dark:border-[#a8c7fa] ring-1 ring-[#0b57d0]/30 dark:ring-[#a8c7fa]/30 bg-white dark:bg-[#2b2d30]'
-            : 'hover:border-[#74777f] dark:hover:border-[#43474e] hover:bg-[#f0f4f9] dark:hover:bg-[#2b2d30]'
+            ? 'border-[var(--md-sys-color-primary)] ring-2 ring-[var(--md-sys-color-primary)]/20 bg-[var(--md-sys-color-surface-container-high)]'
+            : 'border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] hover:bg-[var(--md-sys-color-surface-container)]'
         } ${disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
@@ -180,7 +180,13 @@ export function M3Dropdown<T = string>({
               className={`shrink-0 ${selectedOption?.iconColor || iconColor}`}
             />
           )}
-          <span className={`truncate font-medium ${selectedOption ? 'text-[#191c20] dark:text-[#e2e2e6]' : 'text-[#5d6168] dark:text-[#8e9199]'}`}>
+          <span
+            className={`truncate font-medium ${
+              selectedOption
+                ? 'text-[var(--md-sys-color-on-surface)]'
+                : 'text-[var(--md-sys-color-on-surface-variant)]'
+            }`}
+          >
             {selectedOption ? selectedOption.label : placeholder}
           </span>
         </div>
@@ -188,8 +194,10 @@ export function M3Dropdown<T = string>({
         <M3Icon
           name="expand_more"
           size={isSmall ? 15 : 17}
-          className={`text-[#5d6168] dark:text-[#8e9199] transition-transform duration-200 shrink-0 ${
-            isOpen ? 'rotate-180 text-[#0b57d0] dark:text-[#a8c7fa]' : ''
+          className={`transition-transform duration-200 shrink-0 ${
+            isOpen
+              ? 'rotate-180 text-[var(--md-sys-color-primary)]'
+              : 'text-[var(--md-sys-color-on-surface-variant)]'
           }`}
         />
       </button>
@@ -197,30 +205,32 @@ export function M3Dropdown<T = string>({
       {/* In-UI Dropdown Popover */}
       {isOpen && (
         <div
-          className={`absolute left-0 mt-1.5 w-full min-w-[180px] max-w-[340px] z-50 rounded-2xl bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/60 shadow-2xl p-1.5 m3-menu-spring ${menuClassName}`}
+          className={`absolute left-0 mt-1.5 w-full min-w-[180px] max-w-[340px] z-50 rounded-[20px] bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] shadow-2xl p-1.5 m3-menu-spring ${menuClassName}`}
           style={{ maxHeight: '280px' }}
         >
           {/* Optional In-Menu Search Input */}
           {searchable && (
-            <div className="p-1 mb-1 border-b border-[#d8dae5] dark:border-[#43474e]/30">
-              <div className="flex items-center gap-1.5 bg-[#f0f2f8] dark:bg-[#121316] px-2 py-1 rounded-xl border border-[#d8dae5] dark:border-[#43474e]/40">
-                <M3Icon name="search" size={14} className="text-[#5d6168] dark:text-[#8e9199]" />
+            <div className="p-1 mb-1 border-b border-[var(--md-sys-color-outline-variant)]/70">
+              <div className="flex items-center gap-1.5 bg-[var(--md-sys-color-surface-container-lowest)] px-2.5 py-1.5 rounded-full border border-[var(--md-sys-color-outline-variant)] focus-within:border-[var(--md-sys-color-primary)]">
+                <M3Icon name="search" size={14} className="text-[var(--md-sys-color-on-surface-variant)]" />
                 <input
                   ref={searchInputRef}
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Filter options..."
-                  className="w-full bg-transparent text-xs text-[#191c20] dark:text-white placeholder-[#5d6168] dark:placeholder-[#8e9199] focus:outline-none font-mono"
+                  className="w-full bg-transparent text-xs text-[var(--md-sys-color-on-surface)] placeholder-[var(--md-sys-color-on-surface-variant)]/70 focus:outline-none font-mono"
                   onClick={(e) => e.stopPropagation()}
                 />
                 {searchQuery && (
                   <button
+                    type="button"
+                    aria-label="Clear filter"
                     onClick={(e) => {
                       e.stopPropagation();
                       setSearchQuery('');
                     }}
-                    className="text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white cursor-pointer"
+                    className="text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer"
                   >
                     <M3Icon name="close" size={13} />
                   </button>
@@ -236,7 +246,7 @@ export function M3Dropdown<T = string>({
             className="overflow-y-auto max-h-[200px] space-y-0.5 pr-0.5 no-scrollbar"
           >
             {filteredOptions.length === 0 ? (
-              <div className="py-3 px-3 text-center text-xs text-[#5d6168] dark:text-[#8e9199] italic">
+              <div className="py-3 px-3 text-center text-xs text-[var(--md-sys-color-on-surface-variant)] italic">
                 No matching options
               </div>
             ) : (
@@ -257,14 +267,14 @@ export function M3Dropdown<T = string>({
                         setIsOpen(false);
                       }
                     }}
-                    className={`w-full text-left px-2.5 py-1.5 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                    className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                       opt.disabled
-                        ? 'opacity-30 cursor-not-allowed'
+                        ? 'opacity-35 cursor-not-allowed'
                         : isSelected
-                        ? 'bg-[#d3e3fd] text-[#041e49] dark:bg-[#00468b]/40 dark:text-[#a8c7fa] font-semibold'
+                        ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
                         : isHighlighted
-                        ? 'bg-[#e8ebf3] text-[#191c20] dark:bg-[#2b2d30] dark:text-white'
-                        : 'text-[#191c20] dark:text-[#c4c6d0] hover:bg-[#f0f2f8] dark:hover:bg-[#2b2d30] hover:text-[#191c20] dark:hover:text-white'
+                        ? 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)]'
+                        : 'text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70'
                     }`}
                   >
                     <div className="flex items-center gap-2 truncate">
@@ -272,13 +282,18 @@ export function M3Dropdown<T = string>({
                         <M3Icon
                           name={opt.icon}
                           size={15}
-                          className={`shrink-0 ${opt.iconColor || 'text-[#0b57d0] dark:text-[#a8c7fa]'}`}
+                          className={`shrink-0 ${
+                            opt.iconColor ||
+                            (isSelected
+                              ? 'text-[var(--md-sys-color-on-secondary-container)]'
+                              : 'text-[var(--md-sys-color-primary)]')
+                          }`}
                         />
                       )}
                       <div className="flex flex-col truncate">
                         <span className="truncate">{opt.label}</span>
                         {opt.sublabel && (
-                          <span className="text-[10px] text-[#5d6168] dark:text-[#8e9199] font-normal truncate">
+                          <span className="text-[10px] text-[var(--md-sys-color-on-surface-variant)] font-normal truncate">
                             {opt.sublabel}
                           </span>
                         )}
@@ -286,7 +301,11 @@ export function M3Dropdown<T = string>({
                     </div>
 
                     {isSelected && (
-                      <M3Icon name="check" size={15} className="text-[#a8c7fa] shrink-0" />
+                      <M3Icon
+                        name="check"
+                        size={15}
+                        className="text-[var(--md-sys-color-primary)] shrink-0"
+                      />
                     )}
                   </button>
                 );

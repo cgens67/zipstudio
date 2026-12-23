@@ -14,7 +14,7 @@ import {
   isBinaryExtension,
 } from '../utils/fileSystem';
 import { isAndroidVectorDrawable, parseAndroidVectorXml, ParsedVectorDrawable } from '../utils/vectorParser';
-import { M3Icon, M3IconButton } from './M3Components';
+import { M3Icon, M3IconButton, M3LinearProgress } from './M3Components';
 import { Translations, TRANSLATIONS } from '../utils/i18n';
 import { FontSpecimenViewer, MediaPlayer, BinaryAssetViewer } from './BinaryFileViewers';
 
@@ -122,6 +122,7 @@ export function Preview({
   const [viewportMode, setViewportMode] = useState<'responsive' | 'tablet' | 'mobile'>('responsive');
   const [htmlContent, setHtmlContent] = useState('');
   const [key, setKey] = useState(0);
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
 
   // Zoom & pan states for vector / SVG viewer
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -166,16 +167,24 @@ export function Preview({
   // Debounced web preview generation (only needed when viewing webapp)
   useEffect(() => {
     if (supportsDedicatedPreview && previewTab === 'file') {
+      setIsPreviewLoading(false);
       return;
     }
 
+    setIsPreviewLoading(true);
     const timer = setTimeout(() => {
       const generated = generatePreviewHtml(files);
       setHtmlContent(generated);
       setKey((prev) => prev + 1);
     }, 300);
 
-    return () => clearTimeout(timer);
+    // Safety fallback so sandboxed documents never leave progress stuck
+    const fallback = setTimeout(() => setIsPreviewLoading(false), 1800);
+
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(fallback);
+    };
   }, [files, previewTab, supportsDedicatedPreview]);
 
   // Listen to postMessage from sandboxed iframe
@@ -257,7 +266,9 @@ export function Preview({
   };
 
   const handleRefresh = () => {
+    setIsPreviewLoading(true);
     setKey((prev) => prev + 1);
+    setTimeout(() => setIsPreviewLoading(false), 1200);
   };
 
   const handleOpenExternal = () => {
@@ -278,19 +289,20 @@ export function Preview({
   };
 
   return (
-    <div className="flex-1 h-full bg-[#121316] flex flex-col border-l border-[#43474e]/40 overflow-hidden select-none">
+    <div className="flex-1 h-full bg-[var(--md-sys-color-surface-dim)] flex flex-col overflow-hidden select-none">
       {/* Browser Bar */}
-      <div className="h-10 px-3 bg-[#1e1f22] border-b border-[#43474e]/30 flex items-center justify-between gap-2 shrink-0">
+      <div className="relative h-11 px-3 m3-surface-bar flex items-center justify-between gap-2 shrink-0">
         {/* Navigation & Mode Selection */}
         <div className="flex items-center gap-1.5 flex-1 min-w-0">
           {supportsDedicatedPreview ? (
-            <div className="flex items-center bg-[#121316] p-0.5 rounded-lg border border-[#43474e]/40 shrink-0">
+            <div className="flex items-center bg-[var(--md-sys-color-surface-container-low)] p-0.5 rounded-full border border-[var(--md-sys-color-outline-variant)]/70 shrink-0">
               <button
+                type="button"
                 onClick={() => setPreviewTab('file')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-all flex items-center gap-1.5 cursor-pointer ${
                   previewTab === 'file'
-                    ? 'bg-[#2b2d30] text-[#a8c7fa] shadow-sm'
-                    : 'text-[#8e9199] hover:text-[#e2e2e6]'
+                    ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                 }`}
               >
                 <M3Icon
@@ -332,11 +344,12 @@ export function Preview({
                 </span>
               </button>
               <button
+                type="button"
                 onClick={() => setPreviewTab('webapp')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-all flex items-center gap-1.5 cursor-pointer ${
                   previewTab === 'webapp'
-                    ? 'bg-[#2b2d30] text-[#a8c7fa] shadow-sm'
-                    : 'text-[#8e9199] hover:text-[#e2e2e6]'
+                    ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                 }`}
               >
                 <M3Icon name="web" size={14} />
@@ -350,10 +363,11 @@ export function Preview({
                 icon="refresh"
                 label={t.reload}
                 onClick={handleRefresh}
+                className={isPreviewLoading ? '[&_span]:animate-spin' : ''}
               />
-              <div className="flex-1 max-w-sm h-7 bg-[#121316] border border-[#43474e]/40 rounded-full px-3 flex items-center gap-1.5 text-xs text-[#c4c6d0]">
-                <M3Icon name="lock" size={12} className="text-[#b4f3b7]" />
-                <span className="truncate font-mono text-[11px] text-[#8e9199]">
+              <div className="flex-1 max-w-sm h-7.5 bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/70 rounded-full px-3 flex items-center gap-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                <M3Icon name="lock" size={12} className="text-[#3ddc84] shrink-0" />
+                <span className="truncate font-mono text-[11px]">
                   https://preview.local/index.html
                 </span>
               </div>
@@ -453,6 +467,12 @@ export function Preview({
             />
           )}
         </div>
+
+        {isPreviewLoading && (
+          <div className="absolute bottom-0 inset-x-0 pointer-events-none">
+            <M3LinearProgress label="Updating preview" height={3} />
+          </div>
+        )}
       </div>
 
       {/* Main Preview Container */}
@@ -562,6 +582,7 @@ export function Preview({
               srcDoc={htmlContent}
               title="Live Code Preview"
               sandbox="allow-scripts allow-modals allow-forms allow-same-origin"
+              onLoad={() => setIsPreviewLoading(false)}
               className="w-full h-full border-none bg-white"
             />
           </div>
@@ -569,10 +590,14 @@ export function Preview({
       </div>
 
       {/* Footer Info */}
-      <footer className="h-6 px-3 bg-[#1e1f22] border-t border-[#43474e]/30 flex items-center justify-between text-[11px] text-[#8e9199] shrink-0">
+      <footer className="h-6 px-3 bg-[var(--md-sys-color-surface-container-low)] border-t border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between text-[11px] text-[var(--md-sys-color-on-surface-variant)] shrink-0">
         <div className="flex items-center gap-2">
           <span>{supportsDedicatedPreview && previewTab === 'file' ? resolvedActiveFile?.name : t.sandboxedPreview}</span>
-          <span className="w-1.5 h-1.5 rounded-full bg-[#16a34a]" />
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              isPreviewLoading ? 'bg-[var(--md-sys-color-primary)] animate-pulse' : 'bg-[#16a34a]'
+            }`}
+          />
         </div>
         <div className="font-mono text-[10px]">
           {viewportMode === 'responsive' ? '100% width' : viewportMode === 'tablet' ? '768px' : '375px'}

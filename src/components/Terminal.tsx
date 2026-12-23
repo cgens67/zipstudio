@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
-import { M3Icon, M3IconButton } from './M3Components';
+import { M3Icon, M3IconButton, M3WavyLinearProgress, M3MorphLoader } from './M3Components';
 import { M3Dropdown } from './M3Dropdown';
 import { VFile } from '../utils/fileSystem';
 import { FileDiff, GitBranch, GitCommit, GitHubRepo } from '../utils/gitService';
@@ -355,10 +355,10 @@ export function Terminal({
   return (
     <div
       style={isMobile ? undefined : { height: maximized ? '75vh' : `${height}px` }}
-      className={`bg-white dark:bg-[#18191c] text-[#191c20] dark:text-[#e2e2e6] flex flex-col select-none relative ${
+      className={`bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] flex flex-col select-none relative ${
         isMobile
           ? 'h-full w-full flex-1 min-h-0'
-          : 'border-t border-[#d8dae5] dark:border-[#43474e]/40 transition-[height] duration-150 shrink-0'
+          : 'border-t border-[var(--md-sys-color-outline-variant)]/60 transition-[height] duration-150 shrink-0'
       }`}
     >
       {/* Mouse Drag Resize Handle on Top Edge (Desktop only) */}
@@ -366,21 +366,22 @@ export function Terminal({
         <div
           onMouseDown={onResizeStart}
           title={t.resizeTerminal}
-          className="absolute -top-1.5 inset-x-0 h-3 cursor-row-resize z-30 group flex items-center justify-center hover:bg-[#0b57d0]/10 dark:hover:bg-[#a8c7fa]/20 transition-colors"
+          className="absolute -top-1.5 inset-x-0 h-3 cursor-row-resize z-30 group flex items-center justify-center hover:bg-[var(--md-sys-color-primary)]/15 transition-colors"
         >
-          <div className="w-16 h-1 rounded-full bg-[#d8dae5] dark:bg-[#43474e]/50 group-hover:bg-[#0b57d0] dark:group-hover:bg-[#a8c7fa] group-active:bg-[#0b57d0] dark:group-active:bg-[#a8c7fa] transition-colors" />
+          <div className="w-16 h-1 rounded-full bg-[var(--md-sys-color-outline-variant)] group-hover:bg-[var(--md-sys-color-primary)] group-active:bg-[var(--md-sys-color-primary)] transition-colors" />
         </div>
       )}
 
       {/* Terminal Header Tabs Bar */}
-      <div className="h-9 px-2 bg-[#f8fafd] dark:bg-[#1e1f22] border-b border-[#d8dae5] dark:border-[#43474e]/30 flex items-center justify-between text-xs shrink-0 overflow-x-auto no-scrollbar gap-2">
-        <div className="flex items-center gap-1 h-full shrink-0">
+      <div className="relative h-10 px-2.5 bg-[var(--md-sys-color-surface-container)] border-b border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between text-xs shrink-0 overflow-x-auto no-scrollbar gap-2">
+        <div className="flex items-center gap-1 h-full shrink-0 py-1.5">
           <button
+            type="button"
             onClick={() => setActiveTab('terminal')}
-            className={`px-3 py-1.5 font-medium flex items-center gap-1.5 border-b-2 cursor-pointer transition-colors ${
+            className={`px-3 py-1 rounded-full font-medium flex items-center gap-1.5 cursor-pointer transition-all ${
               activeTab === 'terminal'
-                ? 'border-[#0b57d0] dark:border-[#a8c7fa] text-[#0b57d0] dark:text-[#a8c7fa]'
-                : 'border-transparent text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-[#e2e2e6]'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70 hover:text-[var(--md-sys-color-on-surface)]'
             }`}
           >
             <M3Icon name="terminal" size={14} />
@@ -388,28 +389,30 @@ export function Terminal({
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('console')}
-            className={`px-3 py-1.5 font-medium flex items-center gap-1.5 border-b-2 cursor-pointer transition-colors relative ${
+            className={`px-3 py-1 rounded-full font-medium flex items-center gap-1.5 cursor-pointer transition-all relative ${
               activeTab === 'console'
-                ? 'border-[#0b57d0] dark:border-[#a8c7fa] text-[#0b57d0] dark:text-[#a8c7fa]'
-                : 'border-transparent text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-[#e2e2e6]'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70 hover:text-[var(--md-sys-color-on-surface)]'
             }`}
           >
             <M3Icon name="dvr" size={14} />
             <span>{t.logs}</span>
             {logs.length > 0 && (
-              <span className="w-4 h-4 rounded-full bg-[#d3e3fd] text-[#041e49] dark:bg-[#00468b] dark:text-[#d6e3ff] font-bold text-[9px] flex items-center justify-center">
+              <span className="min-w-[16px] h-4 px-1 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-bold text-[9px] flex items-center justify-center">
                 {logs.length}
               </span>
             )}
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('git')}
-            className={`px-3 py-1.5 font-medium flex items-center gap-1.5 border-b-2 cursor-pointer transition-colors ${
+            className={`px-3 py-1 rounded-full font-medium flex items-center gap-1.5 cursor-pointer transition-all ${
               activeTab === 'git'
-                ? 'border-[#0b57d0] dark:border-[#a8c7fa] text-[#0b57d0] dark:text-[#a8c7fa]'
-                : 'border-transparent text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-[#e2e2e6]'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70 hover:text-[var(--md-sys-color-on-surface)]'
             }`}
           >
             <M3Icon name="commit" size={14} />
@@ -417,11 +420,12 @@ export function Terminal({
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('problems')}
-            className={`px-3 py-1.5 font-medium flex items-center gap-1.5 border-b-2 cursor-pointer transition-colors ${
+            className={`px-3 py-1 rounded-full font-medium flex items-center gap-1.5 cursor-pointer transition-all ${
               activeTab === 'problems'
-                ? 'border-[#0b57d0] dark:border-[#a8c7fa] text-[#0b57d0] dark:text-[#a8c7fa]'
-                : 'border-transparent text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-[#e2e2e6]'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70 hover:text-[var(--md-sys-color-on-surface)]'
             }`}
           >
             <M3Icon name="error_outline" size={14} />
@@ -498,6 +502,13 @@ export function Terminal({
         </div>
       </div>
 
+      {/* Wavy command-running indicator */}
+      {isRunningCmd && (
+        <div className="px-2.5 py-0.5 bg-[var(--md-sys-color-surface-container)]/70 border-b border-[var(--md-sys-color-outline-variant)]/40 shrink-0">
+          <M3WavyLinearProgress label="Executing terminal command" height={8} />
+        </div>
+      )}
+
       {/* Tab Contents */}
       <div
         onClick={() => {
@@ -505,7 +516,7 @@ export function Terminal({
             inputRef.current?.focus();
           }
         }}
-        className="flex-1 overflow-y-auto p-3 font-mono text-xs text-[#191c20] dark:text-[#e2e2e6]"
+        className="flex-1 overflow-y-auto p-3 font-mono text-xs text-[var(--md-sys-color-on-surface)]"
       >
         {/* Terminal Tab */}
         {activeTab === 'terminal' && (
@@ -560,9 +571,12 @@ export function Terminal({
             <form
               onSubmit={handleCommandSubmit}
               onClick={(e) => e.stopPropagation()}
-              className="flex items-center gap-2 mt-1.5 bg-[#f8fafd] dark:bg-[#121316] rounded-xl px-2.5 py-1.5 border border-[#d8dae5] dark:border-[#43474e]/40 select-none"
+              className="flex items-center gap-2 mt-1.5 bg-[var(--md-sys-color-surface-container-lowest)] rounded-2xl px-3 py-1.5 border border-[var(--md-sys-color-outline-variant)] focus-within:border-[var(--md-sys-color-primary)] select-none transition-colors"
             >
-              <span className="text-[#0b57d0] dark:text-[#a8c7fa] font-bold text-xs select-none shrink-0 max-w-[45%] truncate">
+              {isRunningCmd && (
+                <M3MorphLoader size={16} tone="primary" label="Command running" className="shrink-0" />
+              )}
+              <span className="text-[var(--md-sys-color-primary)] font-bold text-xs select-none shrink-0 max-w-[45%] truncate">
                 zipstudio:{formatPromptCwd(cwd)} ({activeBranch})$
               </span>
               <input

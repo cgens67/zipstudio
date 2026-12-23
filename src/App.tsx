@@ -13,6 +13,7 @@ import {
   getFileName,
   getFileExtension,
   isBinaryExtension,
+  ZipProgress,
 } from './utils/fileSystem';
 import {
   GitBranch,
@@ -27,7 +28,14 @@ import {
 } from './utils/gitService';
 import { STARTER_TEMPLATES } from './utils/starterTemplates';
 import { SupportedLanguage, TRANSLATIONS } from './utils/i18n';
-import { M3Icon, M3Button } from './components/M3Components';
+import {
+  M3Icon,
+  M3Button,
+  M3LinearProgress,
+  M3LoadingOverlay,
+  M3MorphLoader,
+  M3WavyLinearProgress,
+} from './components/M3Components';
 import { M3Switch } from './components/M3Switch';
 import { Sidebar } from './components/Sidebar';
 import { SearchPanel } from './components/SearchPanel';
@@ -142,6 +150,26 @@ export default function App() {
   const [repoLoadProgress, setRepoLoadProgress] = useState<RepoLoadProgress | null>(null);
   const repoLoadAbortRef = useRef<AbortController | null>(null);
   const repoLoadRequestIdRef = useRef(0);
+
+  // ZIP import/export progress overlay state (real JSZip/extraction telemetry)
+  const [zipTask, setZipTask] = useState<{
+    mode: 'import' | 'export';
+    title: string;
+    subtitle: string;
+    progress: ZipProgress;
+  } | null>(null);
+
+  // Brief non-blocking expressive startup reveal
+  const [isBooting, setIsBooting] = useState(true);
+  const [bootFading, setBootFading] = useState(false);
+  useEffect(() => {
+    const fadeTimer = setTimeout(() => setBootFading(true), 260);
+    const doneTimer = setTimeout(() => setIsBooting(false), 520);
+    return () => {
+      clearTimeout(fadeTimer);
+      clearTimeout(doneTimer);
+    };
+  }, []);
 
   // Unsaved session persistence & prompt state
   const [pendingSession, setPendingSession] = useState<SavedSession | null>(null);
@@ -1185,7 +1213,20 @@ export default function App() {
     try {
       cancelActiveRepoLoad(`Stopped repository load before importing archive "${file.name}".`);
       addGitLog(`Extracting archive "${file.name}" in browser...`);
-      const extracted = await extractZipInBrowser(file);
+      setZipTask({
+        mode: 'import',
+        title: `Extracting ${file.name}`,
+        subtitle: 'Unpacking archive into your workspace...',
+        progress: { loaded: 0, total: 1, percent: 4, currentFile: file.name },
+      });
+      const extracted = await extractZipInBrowser(file, (progress) => {
+        setZipTask({
+          mode: 'import',
+          title: `Extracting ${file.name}`,
+          subtitle: 'Unpacking archive into your workspace...',
+          progress,
+        });
+      });
       const count = Object.keys(extracted).length;
 
       if (count === 0) {
@@ -1223,6 +1264,8 @@ export default function App() {
     } catch (err: any) {
       console.error('Extraction error:', err);
       triggerAlert('Extraction Failed', `${t.extractFailed}: ${err.message}`, 'error');
+    } finally {
+      setZipTask(null);
     }
   };
 
@@ -1265,9 +1308,23 @@ export default function App() {
 
   // Handle .ZIP Export
   const handleExportZip = async () => {
+    const fileCount = Object.keys(files).length;
     try {
       addGitLog('Packaging current workspace into .zip archive...');
-      const blob = await packageZipFromFiles(files);
+      setZipTask({
+        mode: 'export',
+        title: 'Packaging ZIP Archive',
+        subtitle: `Compressing ${fileCount} workspace files...`,
+        progress: { loaded: 0, total: fileCount || 1, percent: 4 },
+      });
+      const blob = await packageZipFromFiles(files, (progress) => {
+        setZipTask({
+          mode: 'export',
+          title: 'Packaging ZIP Archive',
+          subtitle: `Compressing ${fileCount} workspace files...`,
+          progress,
+        });
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1279,6 +1336,8 @@ export default function App() {
       addGitLog(`Exported .zip archive: ${a.download}`);
     } catch (err: any) {
       triggerAlert('Export Failed', `${t.exportFailed}: ${err.message}`, 'error');
+    } finally {
+      setZipTask(null);
     }
   };
 
@@ -1612,14 +1671,63 @@ export default function App() {
 
   // Full-Screen Drag and Drop Overlay
   const dragOverlay = isDragOver ? (
-    <div className="fixed inset-0 z-50 pointer-events-none bg-[#001d3d]/85 backdrop-blur-md flex flex-col items-center justify-center p-6 border-4 border-dashed border-[#a8c7fa] m3-dialog-smooth text-white select-none">
-      <div className="w-20 h-20 rounded-full bg-[#00468b]/70 border-2 border-[#a8c7fa] flex items-center justify-center text-[#a8c7fa] mb-4 shadow-2xl animate-pulse">
-        <M3Icon name="folder_zip" size={42} />
+    <div className="fixed inset-0 z-50 pointer-events-none bg-[var(--md-sys-color-scrim)]/75 backdrop-blur-md flex flex-col items-center justify-center p-6 m3-dialog-smooth select-none">
+      <div className="rounded-[28px] bg-[var(--md-sys-color-surface-container-high)]/95 border-2 border-dashed border-[var(--md-sys-color-primary)] px-8 py-7 flex flex-col items-center shadow-2xl max-w-sm text-center">
+        <M3MorphLoader size={76} contained tone="primary" label="Drop files to import" className="mb-4" />
+        <h2 className="text-lg font-bold mb-1.5 text-[var(--md-sys-color-on-surface)]">{t.dragFolderNotice}</h2>
+        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+          {t.clearWorkspaceDesc}
+        </p>
       </div>
-      <h2 className="text-xl font-bold mb-2 text-[#a8c7fa]">{t.dragFolderNotice}</h2>
-      <p className="text-xs text-[#c4c6d0] max-w-sm text-center leading-relaxed">
-        {t.clearWorkspaceDesc}
-      </p>
+    </div>
+  ) : null;
+
+  // Shared top-bar background progress computation
+  const headerProgressActive = isLoadingRepo || Boolean(zipTask);
+  const headerProgressValue = zipTask
+    ? zipTask.progress.percent
+    : repoLoadProgress && repoLoadProgress.total > 0
+    ? Math.round((repoLoadProgress.loaded / repoLoadProgress.total) * 100)
+    : undefined;
+
+  // Shared ZIP Import/Export Determinate Overlay
+  const zipOverlay = zipTask ? (
+    <M3LoadingOverlay
+      visible
+      title={zipTask.title}
+      subtitle={zipTask.subtitle}
+      progress={zipTask.progress.percent}
+      currentItem={zipTask.progress.currentFile}
+      countLabel={
+        zipTask.progress.total > 0
+          ? `${zipTask.progress.loaded} / ${zipTask.progress.total}`
+          : undefined
+      }
+    />
+  ) : null;
+
+  // Brief non-blocking expressive startup reveal
+  const bootSplash = isBooting ? (
+    <div
+      className={`fixed inset-0 z-[70] flex flex-col items-center justify-center bg-[var(--md-sys-color-surface-dim)] transition-opacity duration-300 pointer-events-none ${
+        bootFading ? 'opacity-0' : 'opacity-100'
+      }`}
+      aria-hidden={bootFading}
+    >
+      <div className="flex flex-col items-center gap-4 px-6">
+        <M3MorphLoader size={72} contained tone="primary" label="Loading ZipStudio" />
+        <div className="text-center">
+          <p className="text-base font-bold tracking-tight text-[var(--md-sys-color-on-surface)]">
+            {t.appName}
+          </p>
+          <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
+            Preparing your workspace…
+          </p>
+        </div>
+        <div className="w-44">
+          <M3WavyLinearProgress label="Initializing workspace" height={10} />
+        </div>
+      </div>
     </div>
   ) : null;
 
@@ -1633,15 +1741,19 @@ export default function App() {
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] flex flex-col bg-[#f8fafd] dark:bg-[#121316] text-[#191c20] dark:text-[#e2e2e6] overflow-hidden select-none"
+        className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] flex flex-col bg-[var(--md-sys-color-surface-dim)] text-[var(--md-sys-color-on-surface)] overflow-hidden select-none"
       >
-        {/* Mobile Top Header */}
-        <header className="h-12 px-3 bg-white dark:bg-[#1e1f22] border-b border-[#d8dae5] dark:border-[#43474e]/40 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2 truncate">
-            <M3Icon name="folder_zip" size={20} className="text-[#0b57d0] dark:text-[#a8c7fa]" />
-            <span className="font-bold text-xs text-[#0b57d0] dark:text-[#a8c7fa]">{t.appName}</span>
-            <span className="text-[#d8dae5] dark:text-[#43474e]">/</span>
-            <span className="text-[11px] font-mono text-[#191c20] dark:text-white truncate max-w-[100px]">
+        {/* Mobile Top App Bar */}
+        <header className="relative h-13 px-3 m3-surface-bar flex items-center justify-between shrink-0 gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+              <M3Icon name="folder_zip" size={17} />
+            </div>
+            <span className="font-bold text-xs tracking-tight text-[var(--md-sys-color-on-surface)] shrink-0">
+              {t.appName}
+            </span>
+            <span className="text-[var(--md-sys-color-outline-variant)]">/</span>
+            <span className="text-[11px] font-mono text-[var(--md-sys-color-on-surface-variant)] truncate max-w-[96px]">
               {selectedRepo?.name || 'repo'}
             </span>
           </div>
@@ -1649,36 +1761,51 @@ export default function App() {
           <div className="flex items-center gap-1.5 shrink-0">
             {/* Settings Screen Trigger Button */}
             <button
+              type="button"
               onClick={() => setIsSettingsOpen(true)}
-              className="w-8 h-8 rounded-xl bg-[#f0f2f8] dark:bg-[#2b2d30] hover:bg-[#e4e7ef] dark:hover:bg-[#383a3e] border border-[#d8dae5] dark:border-[#43474e]/50 text-[#191c20] dark:text-[#e2e2e6] flex items-center justify-center cursor-pointer transition-colors shadow-xs"
+              className="w-8 h-8 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] flex items-center justify-center cursor-pointer transition-all active:scale-95"
               title={t.settingsLabel}
+              aria-label={t.settingsLabel}
             >
-              <M3Icon name="settings" size={17} className="text-[#0b57d0] dark:text-[#a8c7fa]" />
+              <M3Icon name="settings" size={17} className="text-[var(--md-sys-color-primary)]" />
             </button>
 
             {/* Live Collab Trigger Button */}
             <button
+              type="button"
               onClick={() => setIsCollabModalOpen(true)}
-              className="px-2 py-1 rounded-xl bg-[#f0f2f8] dark:bg-[#2b2d30] hover:bg-[#e4e7ef] dark:hover:bg-[#383a3e] border border-[#d8dae5] dark:border-[#43474e]/50 text-[11px] text-[#191c20] dark:text-[#e2e2e6] flex items-center gap-1 cursor-pointer transition-colors shadow-xs"
+              className="h-8 px-2.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] text-[11px] text-[var(--md-sys-color-on-surface)] flex items-center gap-1 cursor-pointer transition-all active:scale-95"
               title={t.liveCollaboration}
+              aria-label={t.liveCollaboration}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${collabConnected ? 'bg-[#3ddc84] animate-pulse' : 'bg-[#ff5449]'}`} />
-              <M3Icon name="group" size={13} className="text-[#0b57d0] dark:text-[#a8c7fa]" />
+              <span className={`w-1.5 h-1.5 rounded-full ${collabConnected ? 'bg-[#3ddc84] animate-pulse' : 'bg-[var(--md-sys-color-error)]'}`} />
+              <M3Icon name="group" size={14} className="text-[var(--md-sys-color-primary)]" />
               {collabPeers.length > 0 && (
-                <span className="font-mono text-[10px] text-[#0b57d0] dark:text-[#a8c7fa]">+{collabPeers.length}</span>
+                <span className="font-mono text-[10px] font-bold text-[var(--md-sys-color-primary)]">
+                  +{collabPeers.length}
+                </span>
               )}
             </button>
 
-
             {/* Quick Commit Button */}
             <button
+              type="button"
               onClick={() => setMobileTab('git')}
-              className="px-2.5 py-1 rounded-lg bg-[#0b57d0] hover:bg-[#0842a0] text-white border border-[#0b57d0] text-[11px] font-semibold flex items-center gap-1 cursor-pointer shadow-xs active:scale-95"
+              className="h-8 px-3 rounded-full bg-[var(--md-sys-color-primary)] hover:opacity-90 text-[var(--md-sys-color-on-primary)] text-[11px] font-semibold flex items-center gap-1 cursor-pointer shadow-xs transition-all active:scale-95"
             >
-              <M3Icon name="cloud_upload" size={14} className="text-white" />
-              <span className="text-white">{t.commit}</span>
+              <M3Icon name="cloud_upload" size={14} />
+              <span>{t.commit}</span>
             </button>
           </div>
+
+          {headerProgressActive && (
+            <div className="absolute bottom-0 inset-x-0 pointer-events-none">
+              <M3LinearProgress
+                value={headerProgressValue}
+                label={zipTask ? zipTask.title : 'Loading repository files'}
+              />
+            </div>
+          )}
         </header>
 
         {/* Mobile Main Body View (Instant Tab Switching via Preserved Mounting) */}
@@ -1688,6 +1815,7 @@ export default function App() {
               tree={tree}
               activeFilePath={activeFilePath}
               files={files}
+              isLoadingRepo={isLoadingRepo}
               t={t}
               onSelectFile={handleSelectFile}
               onUploadZip={handleUploadZip}
@@ -1811,78 +1939,61 @@ export default function App() {
           </div>
         </main>
 
-        {/* Mobile Bottom Navigation Bar */}
+        {/* Mobile M3 Expressive Navigation Bar */}
         <nav
-          className="bg-white dark:bg-[#1e1f22] border-t border-[#d8dae5] dark:border-[#43474e]/40 flex items-center justify-around shrink-0 px-1 z-30 shadow-lg"
+          aria-label="Primary navigation"
+          className="m3-surface-bar border-b-0 border-t border-[var(--md-sys-color-outline-variant)]/70 flex items-center justify-around shrink-0 px-1 z-30 shadow-lg"
           style={{
-            height: 'calc(3.5rem + env(safe-area-inset-bottom, 0px))',
+            height: 'calc(4rem + env(safe-area-inset-bottom, 0px))',
             paddingBottom: 'env(safe-area-inset-bottom, 0px)',
           }}
         >
-          <button
-            onClick={() => setMobileTab('files')}
-            className={`flex flex-col items-center justify-center flex-1 h-full py-1 cursor-pointer transition-colors ${
-              mobileTab === 'files' ? 'text-[#0b57d0] dark:text-[#a8c7fa] font-semibold' : 'text-[#5d6168] dark:text-[#8e9199]'
-            }`}
-          >
-            <M3Icon name="folder_zip" size={20} />
-            <span className="text-[10px] mt-0.5">{t.explorer}</span>
-          </button>
-
-          <button
-            onClick={() => setMobileTab('editor')}
-            className={`flex flex-col items-center justify-center flex-1 h-full py-1 cursor-pointer transition-colors ${
-              mobileTab === 'editor' ? 'text-[#0b57d0] dark:text-[#a8c7fa] font-semibold' : 'text-[#5d6168] dark:text-[#8e9199]'
-            }`}
-          >
-            <M3Icon name="code" size={20} />
-            <span className="text-[10px] mt-0.5">{t.editor}</span>
-          </button>
-
-          <button
-            onClick={() => setMobileTab('preview')}
-            className={`flex flex-col items-center justify-center flex-1 h-full py-1 cursor-pointer transition-colors ${
-              mobileTab === 'preview' ? 'text-[#0b57d0] dark:text-[#a8c7fa] font-semibold' : 'text-[#5d6168] dark:text-[#8e9199]'
-            }`}
-          >
-            <M3Icon name="visibility" size={20} />
-            <span className="text-[10px] mt-0.5">{t.preview}</span>
-          </button>
-
-          <button
-            onClick={() => setMobileTab('search')}
-            className={`flex flex-col items-center justify-center flex-1 h-full py-1 cursor-pointer transition-colors ${
-              mobileTab === 'search' ? 'text-[#0b57d0] dark:text-[#a8c7fa] font-semibold' : 'text-[#5d6168] dark:text-[#8e9199]'
-            }`}
-          >
-            <M3Icon name="search" size={20} />
-            <span className="text-[10px] mt-0.5">{t.search}</span>
-          </button>
-
-          <button
-            onClick={() => setMobileTab('git')}
-            className={`flex flex-col items-center justify-center flex-1 h-full py-1 cursor-pointer transition-colors relative ${
-              mobileTab === 'git' ? 'text-[#0b57d0] dark:text-[#a8c7fa] font-semibold' : 'text-[#5d6168] dark:text-[#8e9199]'
-            }`}
-          >
-            <M3Icon name="sync" size={20} />
-            <span className="text-[10px] mt-0.5">{t.sourceControl}</span>
-            {diffs.length > 0 && (
-              <span className="absolute top-1 right-3 w-4 h-4 rounded-full bg-[#0b57d0] dark:bg-[#a8c7fa] text-white dark:text-[#003062] font-bold text-[9px] flex items-center justify-center">
-                {diffs.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => setMobileTab('terminal')}
-            className={`flex flex-col items-center justify-center flex-1 h-full py-1 cursor-pointer transition-colors ${
-              mobileTab === 'terminal' ? 'text-[#0b57d0] dark:text-[#a8c7fa] font-semibold' : 'text-[#5d6168] dark:text-[#8e9199]'
-            }`}
-          >
-            <M3Icon name="terminal" size={20} />
-            <span className="text-[10px] mt-0.5">{t.terminal}</span>
-          </button>
+          {(
+            [
+              { id: 'files', icon: 'folder_zip', label: t.explorer, ariaLabel: t.explorer },
+              { id: 'editor', icon: 'code', label: t.editor, ariaLabel: t.editor },
+              { id: 'preview', icon: 'visibility', label: t.preview, ariaLabel: t.preview },
+              { id: 'search', icon: 'search', label: 'Search', ariaLabel: t.search },
+              { id: 'git', icon: 'sync', label: 'Git', ariaLabel: t.sourceControl, badge: diffs.length },
+              { id: 'terminal', icon: 'terminal', label: t.terminal, ariaLabel: t.terminal },
+            ] as const
+          ).map((item) => {
+            const active = mobileTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-label={item.ariaLabel}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => setMobileTab(item.id)}
+                className="flex flex-col items-center justify-center flex-1 min-w-0 h-full py-1 cursor-pointer group"
+              >
+                <span
+                  className={`relative px-3 py-0.5 rounded-full flex items-center justify-center transition-all duration-200 ${
+                    active
+                      ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] m3-nav-pill'
+                      : 'text-[var(--md-sys-color-on-surface-variant)] group-hover:bg-[var(--md-sys-color-surface-container-highest)]/60'
+                  }`}
+                >
+                  <M3Icon name={item.icon} size={19} />
+                  {'badge' in item && item.badge > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-bold text-[9px] flex items-center justify-center">
+                      {item.badge}
+                    </span>
+                  )}
+                </span>
+                <span
+                  className={`text-[10px] mt-0.5 truncate max-w-full px-0.5 leading-tight ${
+                    active
+                      ? 'text-[var(--md-sys-color-on-surface)] font-semibold'
+                      : 'text-[var(--md-sys-color-on-surface-variant)] font-medium'
+                  }`}
+                >
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
         </nav>
 
         {sessionRecoveryModal}
@@ -1913,6 +2024,8 @@ export default function App() {
         />
 
         {dragOverlay}
+        {zipOverlay}
+        {bootSplash}
       </div>
     );
   }
@@ -1926,180 +2039,193 @@ export default function App() {
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className="h-screen w-screen flex flex-col bg-[#f8fafd] dark:bg-[#121316] text-[#191c20] dark:text-[#e2e2e6] overflow-hidden select-none"
+      className="h-screen w-screen flex flex-col bg-[var(--md-sys-color-surface-dim)] text-[var(--md-sys-color-on-surface)] overflow-hidden select-none"
     >
-      {/* Top VS Code Style Menu Bar */}
-      <header className="h-9 px-3 bg-white dark:bg-[#1e1f22] border-b border-[#d8dae5] dark:border-[#43474e]/40 flex items-center justify-between shrink-0 text-xs">
+      {/* Top M3 Expressive App Bar */}
+      <header className="relative h-11 px-3 m3-surface-bar flex items-center justify-between shrink-0 text-xs gap-3">
         {/* Left: Branding & Breadcrumb */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 font-bold tracking-wide text-[#0b57d0] dark:text-[#a8c7fa]">
-            <M3Icon name="folder_zip" size={18} />
-            <span>{t.appName}</span>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 font-bold tracking-tight text-[var(--md-sys-color-on-surface)] shrink-0">
+            <div className="w-7 h-7 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center">
+              <M3Icon name="folder_zip" size={17} />
+            </div>
+            <span className="text-[13px]">{t.appName}</span>
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 text-[#74777f] dark:text-[#8e9199]">
-            <span>/</span>
-            <span className="text-[#191c20] dark:text-white font-mono">{selectedRepo?.name || 'local-workspace'}</span>
-            <span>/</span>
-            <span className="text-[#0b57d0] dark:text-[#a8c7fa] font-mono text-[11px] bg-[#f0f4f9] dark:bg-[#121316] px-1.5 py-0.5 rounded border border-[#d8dae5] dark:border-[#43474e]/40 font-semibold">
+          <div className="hidden sm:flex items-center gap-1.5 text-[var(--md-sys-color-on-surface-variant)] min-w-0">
+            <span className="text-[var(--md-sys-color-outline-variant)]">/</span>
+            <span className="text-[var(--md-sys-color-on-surface)] font-mono font-medium truncate max-w-[180px]">
+              {selectedRepo?.name || 'local-workspace'}
+            </span>
+            <span className="text-[var(--md-sys-color-outline-variant)]">/</span>
+            <span className="text-[var(--md-sys-color-on-secondary-container)] font-mono text-[11px] bg-[var(--md-sys-color-secondary-container)] px-2 py-0.5 rounded-full font-semibold shrink-0">
               {activeBranch}
             </span>
           </div>
         </div>
 
-        {/* Center: Quick View Mode Toggles */}
-        <div className="flex items-center bg-[#f0f2f8] dark:bg-[#121316] rounded-lg p-0.5 border border-[#d8dae5] dark:border-[#43474e]/40">
-          <button
-            title={t.codeOnly}
-            onClick={() => setViewMode('code')}
-            className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
-              viewMode === 'code' ? 'bg-white dark:bg-[#2b2d30] text-[#0b57d0] dark:text-[#a8c7fa] shadow-xs' : 'text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white'
-            }`}
-          >
-            <M3Icon name="code" size={14} />
-            <span>{t.code}</span>
-          </button>
-          <button
-            title={t.splitEditorPreview}
-            onClick={() => setViewMode('split')}
-            className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
-              viewMode === 'split' ? 'bg-white dark:bg-[#2b2d30] text-[#0b57d0] dark:text-[#a8c7fa] shadow-xs' : 'text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white'
-            }`}
-          >
-            <M3Icon name="vertical_split" size={14} />
-            <span>{t.splitView}</span>
-          </button>
-          <button
-            title={t.previewOnly}
-            onClick={() => setViewMode('preview')}
-            className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
-              viewMode === 'preview' ? 'bg-white dark:bg-[#2b2d30] text-[#0b57d0] dark:text-[#a8c7fa] shadow-xs' : 'text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white'
-            }`}
-          >
-            <M3Icon name="visibility" size={14} />
-            <span>{t.preview}</span>
-          </button>
+        {/* Center: Expressive Pill Segmented View Mode Toggles */}
+        <div
+          role="group"
+          aria-label="Editor layout mode"
+          className="flex items-center bg-[var(--md-sys-color-surface-container-low)] rounded-full p-0.5 border border-[var(--md-sys-color-outline-variant)]/70 shrink-0"
+        >
+          {(
+            [
+              { id: 'code', icon: 'code', label: t.code, title: t.codeOnly },
+              { id: 'split', icon: 'vertical_split', label: t.splitView, title: t.splitEditorPreview },
+              { id: 'preview', icon: 'visibility', label: t.preview, title: t.previewOnly },
+            ] as const
+          ).map((mode) => {
+            const active = viewMode === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                title={mode.title}
+                aria-pressed={active}
+                onClick={() => setViewMode(mode.id)}
+                className={`px-3 py-1 rounded-full text-[11px] font-medium flex items-center gap-1.5 transition-all duration-200 cursor-pointer ${
+                  active
+                    ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                }`}
+              >
+                <M3Icon name={mode.icon} size={14} />
+                <span>{mode.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Right: Actions, Language & Status */}
-        <div className="flex items-center gap-2">
+        {/* Right: Actions & Account Status */}
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* Live Real-Time Collaboration Button */}
           <button
+            type="button"
             onClick={() => setIsCollabModalOpen(true)}
-            className="px-2.5 py-1 rounded-xl bg-[#f0f2f8] dark:bg-[#1e1f22] hover:bg-[#e4e7ef] dark:hover:bg-[#2b2d30] border border-[#d8dae5] dark:border-[#43474e]/50 text-xs text-[#191c20] dark:text-[#e2e2e6] flex items-center gap-2 transition-colors cursor-pointer"
+            className="h-8 px-3 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] border border-[var(--md-sys-color-outline-variant)]/70 text-xs text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
             title={t.liveCollaboration}
           >
-            <span className={`w-2 h-2 rounded-full ${collabConnected ? 'bg-[#3ddc84] animate-pulse' : 'bg-[#ff5449]'}`} />
-            <M3Icon name="group" size={15} className="text-[#0b57d0] dark:text-[#a8c7fa]" />
-            <span className="font-semibold hidden md:inline">{t.collabTab}</span>
+            <span className={`w-2 h-2 rounded-full ${collabConnected ? 'bg-[#3ddc84] animate-pulse' : 'bg-[var(--md-sys-color-error)]'}`} />
+            <M3Icon name="group" size={15} className="text-[var(--md-sys-color-primary)]" />
+            <span className="font-medium hidden md:inline">{t.collabTab}</span>
             {collabPeers.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-[#d3e3fd] dark:bg-[#00468b] text-[#041e49] dark:text-[#d6e3ff] font-mono text-[10px] font-bold">
+              <span className="px-1.5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-mono text-[10px] font-bold">
                 +{collabPeers.length}
               </span>
             )}
           </button>
 
-
           {/* Settings Button */}
           <button
+            type="button"
             title={t.settingsLabel}
             onClick={() => setIsSettingsOpen(true)}
-            className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer flex items-center gap-1 text-[11px] text-[#5d6168] dark:text-[#8e9199] hover:text-[#0b57d0] dark:hover:text-[#a8c7fa]"
+            className="h-8 px-2.5 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)] transition-colors cursor-pointer flex items-center gap-1.5 text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]"
           >
             <M3Icon name="settings" size={16} />
-            <span className="hidden sm:inline">{t.settingsLabel}</span>
+            <span className="hidden lg:inline">{t.settingsLabel}</span>
           </button>
 
           {/* Terminal Toggle Button */}
           <button
+            type="button"
             title={showTerminal ? t.hideTerminal : t.showTerminal}
+            aria-pressed={showTerminal}
             onClick={() => setShowTerminal(!showTerminal)}
-            className={`p-1 rounded hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer flex items-center gap-1 text-[11px] ${
-              showTerminal ? 'text-[#0b57d0] dark:text-[#a8c7fa]' : 'text-[#5d6168] dark:text-[#8e9199]'
+            className={`h-8 px-2.5 rounded-full transition-colors cursor-pointer flex items-center gap-1.5 text-[11px] font-medium ${
+              showTerminal
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] hover:text-[var(--md-sys-color-on-surface)]'
             }`}
           >
             <M3Icon name="terminal" size={16} />
-            <span className="hidden sm:inline">{t.terminal}</span>
+            <span className="hidden lg:inline">{t.terminal}</span>
           </button>
 
           {/* GitHub Connection Badge */}
           {isAuthenticated ? (
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#00468b]/30 border border-[#a8c7fa]/30 text-[11px] text-[#a8c7fa]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#b4f3b7]" />
+            <div className="h-8 flex items-center gap-1.5 px-3 rounded-full bg-[var(--md-sys-color-primary-container)]/60 border border-[var(--md-sys-color-primary)]/30 text-[11px] font-medium text-[var(--md-sys-color-on-primary-container)]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#3ddc84]" />
               <span className="font-mono">@{githubUser?.login}</span>
             </div>
           ) : (
             <button
+              type="button"
               onClick={() => setActivePanel('git')}
-              className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#2b2d30] hover:bg-[#35383d] text-[11px] text-white border border-[#43474e]/50 cursor-pointer"
+              className="h-8 flex items-center gap-1.5 px-3 rounded-full bg-[var(--md-sys-color-primary)] hover:opacity-90 text-[11px] font-semibold text-[var(--md-sys-color-on-primary)] cursor-pointer transition-all active:scale-95 shadow-xs"
             >
-              <M3Icon name="account_circle" size={14} className="text-[#a8c7fa]" />
+              <M3Icon name="account_circle" size={15} />
               <span>{t.connectGitHub}</span>
             </button>
           )}
         </div>
+
+        {/* Continuous bottom-edge progress strip during active repo/ZIP loads */}
+        {headerProgressActive && (
+          <div className="absolute bottom-0 inset-x-0 pointer-events-none">
+            <M3LinearProgress
+              value={headerProgressValue}
+              label={zipTask ? zipTask.title : 'Loading repository files'}
+            />
+          </div>
+        )}
       </header>
 
       {/* Main IDE Body */}
       <div className="flex-1 flex overflow-hidden">
-        {/* Left VS Code Activity Bar */}
-        <nav className="w-12 bg-[#121316] border-r border-[#43474e]/30 flex flex-col items-center py-2 shrink-0 select-none">
-          {/* Explorer Tab */}
-          <button
-            aria-label={t.explorer}
-            title={t.explorer}
-            onClick={() => setActivePanel(activePanel === 'explorer' ? null : 'explorer')}
-            className={`w-10 h-10 rounded-xl flex items-center justify-center mb-1 transition-colors cursor-pointer relative ${
-              activePanel === 'explorer'
-                ? 'bg-[#2b2d30] text-[#a8c7fa] border-l-2 border-[#a8c7fa]'
-                : 'text-[#8e9199] hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <M3Icon name="folder_zip" size={22} />
-          </button>
+        {/* Left M3 Expressive Navigation Rail */}
+        <nav
+          aria-label="Workspace tools"
+          className="w-14 m3-surface-rail flex flex-col items-center py-3 gap-1.5 shrink-0 select-none"
+        >
+          {(
+            [
+              { id: 'explorer', icon: 'folder_zip', label: t.explorer },
+              { id: 'search', icon: 'search', label: t.search },
+              { id: 'git', icon: 'sync', label: t.sourceControl, badge: diffs.length },
+            ] as const
+          ).map((item) => {
+            const active = activePanel === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-label={item.label}
+                aria-pressed={active}
+                title={item.label}
+                onClick={() => setActivePanel(active ? null : item.id)}
+                className="relative w-12 h-10 flex items-center justify-center cursor-pointer group"
+              >
+                <span
+                  className={`w-11 h-8 rounded-full flex items-center justify-center transition-all duration-200 ${
+                    active
+                      ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] m3-nav-pill'
+                      : 'text-[var(--md-sys-color-on-surface-variant)] group-hover:bg-[var(--md-sys-color-surface-container-highest)]/70 group-hover:text-[var(--md-sys-color-on-surface)]'
+                  }`}
+                >
+                  <M3Icon name={item.icon} size={21} />
+                </span>
+                {'badge' in item && item.badge > 0 && (
+                  <span className="absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-bold text-[9px] flex items-center justify-center shadow-xs">
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
 
-          {/* Search in Code Tab */}
-          <button
-            aria-label={t.search}
-            title={t.search}
-            onClick={() => setActivePanel(activePanel === 'search' ? null : 'search')}
-            className={`w-10 h-10 rounded-xl flex items-center justify-center mb-1 transition-colors cursor-pointer relative ${
-              activePanel === 'search'
-                ? 'bg-[#2b2d30] text-[#a8c7fa] border-l-2 border-[#a8c7fa]'
-                : 'text-[#8e9199] hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <M3Icon name="search" size={22} />
-          </button>
-
-          {/* GitHub / Version Control Tab */}
-          <button
-            aria-label={t.sourceControl}
-            title={t.sourceControl}
-            onClick={() => setActivePanel(activePanel === 'git' ? null : 'git')}
-            className={`w-10 h-10 rounded-xl flex items-center justify-center mb-1 transition-colors cursor-pointer relative ${
-              activePanel === 'git'
-                ? 'bg-[#2b2d30] text-[#a8c7fa] border-l-2 border-[#a8c7fa]'
-                : 'text-[#8e9199] hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <M3Icon name="sync" size={22} />
-            {diffs.length > 0 && (
-              <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#a8c7fa] text-[#003062] font-bold text-[9px] flex items-center justify-center">
-                {diffs.length}
-              </span>
-            )}
-          </button>
-
-          {/* Settings Button at bottom of Activity Bar */}
-          <div className="mt-auto flex flex-col items-center gap-1 mb-2">
+          {/* Settings Button at bottom of Navigation Rail */}
+          <div className="mt-auto flex flex-col items-center gap-1 mb-1">
             <button
-              aria-label="Settings"
-              title="IDE Settings"
+              type="button"
+              aria-label={t.settingsLabel}
+              title={t.settingsLabel}
               onClick={() => setIsSettingsOpen(true)}
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-[#8e9199] hover:text-[#a8c7fa] hover:bg-white/5 transition-colors cursor-pointer"
+              className="w-11 h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70 transition-colors cursor-pointer"
             >
-              <M3Icon name="settings" size={22} />
+              <M3Icon name="settings" size={21} />
             </button>
           </div>
         </nav>
@@ -2108,13 +2234,14 @@ export default function App() {
         {activePanel && (
           <div
             style={{ width: `${sidebarWidth}px` }}
-            className="h-full relative shrink-0 flex flex-col overflow-hidden select-none bg-[#18191c]"
+            className="h-full relative shrink-0 flex flex-col overflow-hidden select-none bg-[var(--md-sys-color-surface-container-low)]"
           >
             {activePanel === 'explorer' && (
               <Sidebar
                 tree={tree}
                 activeFilePath={activeFilePath}
                 files={files}
+                isLoadingRepo={isLoadingRepo}
                 t={t}
                 onSelectFile={handleSelectFile}
                 onUploadZip={handleUploadZip}
@@ -2183,9 +2310,9 @@ export default function App() {
               }}
               onDoubleClick={() => setSidebarWidth(270)}
               title={t.resizeSidebar}
-              className="absolute top-0 -right-1 bottom-0 w-2.5 hover:bg-[#a8c7fa]/50 cursor-col-resize z-20 group transition-colors flex items-center justify-center"
+              className="absolute top-0 -right-1 bottom-0 w-2.5 hover:bg-[var(--md-sys-color-primary)]/30 cursor-col-resize z-20 group transition-colors flex items-center justify-center"
             >
-              <div className="w-0.5 h-8 rounded-full bg-[#43474e]/60 group-hover:bg-[#a8c7fa] group-active:bg-[#a8c7fa] transition-colors" />
+              <div className="w-0.5 h-8 rounded-full bg-[var(--md-sys-color-outline-variant)] group-hover:bg-[var(--md-sys-color-primary)] group-active:bg-[var(--md-sys-color-primary)] transition-colors" />
             </div>
           </div>
         )}
@@ -2233,9 +2360,9 @@ export default function App() {
                 }}
                 onDoubleClick={() => setSplitRatio(50)}
                 title={`${t.resizeSplitter} (${t.resetSplit})`}
-                className="w-2.5 hover:w-3 -mx-1 bg-[#1e1f22] border-x border-[#43474e]/30 hover:bg-[#a8c7fa]/50 active:bg-[#a8c7fa] cursor-col-resize z-20 flex items-center justify-center group transition-colors"
+                className="w-2.5 hover:w-3 -mx-1 bg-[var(--md-sys-color-surface-container-low)] border-x border-[var(--md-sys-color-outline-variant)]/50 hover:bg-[var(--md-sys-color-primary)]/30 active:bg-[var(--md-sys-color-primary)] cursor-col-resize z-20 flex items-center justify-center group transition-colors"
               >
-                <div className="w-0.5 h-10 rounded-full bg-[#43474e] group-hover:bg-[#a8c7fa] group-active:bg-[#a8c7fa] transition-colors" />
+                <div className="w-0.5 h-10 rounded-full bg-[var(--md-sys-color-outline-variant)] group-hover:bg-[var(--md-sys-color-primary)] group-active:bg-[var(--md-sys-color-primary)] transition-colors" />
               </div>
             )}
 
@@ -2329,6 +2456,8 @@ export default function App() {
       />
 
       {dragOverlay}
+      {zipOverlay}
+      {bootSplash}
     </div>
   );
 }
@@ -2365,10 +2494,10 @@ function AnimatedSessionRecoveryModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#a8c7fa]/40 rounded-2xl p-5 max-w-md w-full shadow-2xl ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] p-6 max-w-md w-full shadow-2xl ${dialogClass}`}
       >
         <div className="flex items-center gap-3 mb-3">
-          <div className="w-10 h-10 rounded-full bg-[#d3e3fd] text-[#041e49] dark:bg-[#00468b]/30 dark:text-[#a8c7fa] flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
             <M3Icon name="history" size={24} />
           </div>
           <div>
@@ -2452,7 +2581,7 @@ function AnimatedInUiAlertModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#a8c7fa]/40 rounded-2xl p-5 max-w-sm w-full shadow-2xl space-y-3 ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] p-6 max-w-sm w-full shadow-2xl space-y-3 ${dialogClass}`}
       >
         <div className="flex items-center gap-3">
           <div

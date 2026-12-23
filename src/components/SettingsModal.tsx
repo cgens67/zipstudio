@@ -122,24 +122,24 @@ export function SettingsModal({
 
   return (
     <div
-      className={`fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] bg-black/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-5 overflow-hidden ${backdropClass}`}
+      className={`fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] bg-[var(--md-sys-color-scrim)]/55 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5 overflow-hidden ${backdropClass}`}
       onClick={triggerClose}
     >
       <div
-        className={`bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e] rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-full sm:max-h-[88dvh] ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-full sm:max-h-[88dvh] ${dialogClass}`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 bg-[#f8f9fe] dark:bg-[#18191c] border-b border-[#d8dae5] dark:border-[#43474e]/40 flex items-center justify-between shrink-0">
+        <div className="px-5 py-4 bg-[var(--md-sys-color-surface-container)] border-b border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#d3e3fd] dark:bg-[#00468b]/30 border border-[#0b57d0]/30 dark:border-[#a8c7fa]/30 flex items-center justify-center text-[#0b57d0] dark:text-[#a8c7fa]">
+            <div className="w-9 h-9 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center">
               <M3Icon name="settings" size={20} />
             </div>
             <div>
-              <h2 className="text-sm sm:text-base font-semibold text-[#191c20] dark:text-white">
+              <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)]">
                 {t?.settingsTitle || 'ZipStudio Settings'}
               </h2>
-              <p className="text-[11px] text-[#5d6168] dark:text-[#8e9199]">
+              <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
                 {t?.settingsSubtitle || 'Theme, Language, Editor, and Drag & Drop'}
               </p>
             </div>
@@ -147,14 +147,14 @@ export function SettingsModal({
           <M3IconButton icon="close" size="sm" label={t?.close || 'Close'} onClick={triggerClose} />
         </div>
 
-        {/* Category Tabs: fixed light mode styling without pitch-black background */}
-        <div className="h-10 bg-[#eef0f6] dark:bg-[#141518] border-b border-[#d8dae5] dark:border-[#43474e]/30 flex items-center px-3 gap-1 shrink-0 overflow-x-auto">
+        {/* Category Tabs */}
+        <div className="py-2 bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/50 flex items-center px-3 gap-1.5 shrink-0 overflow-x-auto no-scrollbar">
           <button
             onClick={() => setActiveCategory('appearance')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
               activeCategory === 'appearance'
-                ? 'bg-white dark:bg-[#2b2d30] text-[#0b57d0] dark:text-[#a8c7fa] border border-[#d8dae5] dark:border-[#a8c7fa]/30 shadow-xs font-semibold'
-                : 'text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70'
             }`}
           >
             <M3Icon name="palette" size={15} />
@@ -162,10 +162,10 @@ export function SettingsModal({
           </button>
           <button
             onClick={() => setActiveCategory('editor')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
               activeCategory === 'editor'
-                ? 'bg-white dark:bg-[#2b2d30] text-[#0b57d0] dark:text-[#a8c7fa] border border-[#d8dae5] dark:border-[#a8c7fa]/30 shadow-xs font-semibold'
-                : 'text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70'
             }`}
           >
             <M3Icon name="code" size={15} />
@@ -173,10 +173,10 @@ export function SettingsModal({
           </button>
           <button
             onClick={() => setActiveCategory('collab')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
               activeCategory === 'collab'
-                ? 'bg-white dark:bg-[#2b2d30] text-[#0b57d0] dark:text-[#a8c7fa] border border-[#d8dae5] dark:border-[#a8c7fa]/30 shadow-xs font-semibold'
-                : 'text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70'
             }`}
           >
             <M3Icon name="group" size={15} />
@@ -184,10 +184,10 @@ export function SettingsModal({
           </button>
           <button
             onClick={() => setActiveCategory('workspace')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
               activeCategory === 'workspace'
-                ? 'bg-white dark:bg-[#2b2d30] text-[#0b57d0] dark:text-[#a8c7fa] border border-[#d8dae5] dark:border-[#a8c7fa]/30 shadow-xs font-semibold'
-                : 'text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70'
             }`}
           >
             <M3Icon name="folder_zip" size={15} />
@@ -196,7 +196,7 @@ export function SettingsModal({
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-5 bg-white dark:bg-[#1e1f22]">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-5 bg-[var(--md-sys-color-surface-container-high)]">
           {/* 1. APPEARANCE & LANGUAGE */}
           {activeCategory === 'appearance' && (
             <div className="space-y-4">
@@ -519,10 +519,11 @@ export function SettingsModal({
                     <M3Button
                       type="submit"
                       size="sm"
+                      loading={isCreatingRepo}
                       disabled={isCreatingRepo || !newRepoName.trim()}
-                      icon={isCreatingRepo ? 'sync' : 'add'}
+                      icon="add"
                     >
-                      {isCreatingRepo ? '...' : (t?.create || 'Create')}
+                      {isCreatingRepo ? 'Creating...' : (t?.create || 'Create')}
                     </M3Button>
                   </div>
                 </form>
@@ -579,7 +580,7 @@ export function SettingsModal({
                       </button>
                       <button
                         onClick={() => setShowResetConfirm(false)}
-                        className="py-1.5 px-3 rounded-lg bg-[#e8ebf3] dark:bg-[#2b2d30] text-[#191c20] dark:text-[#c4c6d0] hover:text-white text-xs cursor-pointer"
+                        className="py-1.5 px-3 rounded-full bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] hover:opacity-90 text-xs font-medium cursor-pointer"
                       >
                         {t?.cancel || 'Cancel'}
                       </button>
@@ -592,10 +593,10 @@ export function SettingsModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 bg-[#f8f9fe] dark:bg-[#18191c] border-t border-[#d8dae5] dark:border-[#43474e]/40 flex items-center justify-between shrink-0">
+        <div className="px-5 py-3 bg-[var(--md-sys-color-surface-container)] border-t border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between shrink-0">
           <button
             onClick={() => onUpdateSettings(DEFAULT_SETTINGS)}
-            className="text-xs text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white flex items-center gap-1 cursor-pointer"
+            className="text-xs text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] flex items-center gap-1 cursor-pointer"
           >
             <M3Icon name="restore" size={14} />
             <span>{t?.resetToDefaults || 'Reset to Defaults'}</span>

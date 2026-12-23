@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { M3Icon, M3Badge } from './M3Components';
+import { M3Icon, M3Badge, M3WavyCircularProgress, M3LinearProgress } from './M3Components';
 import {
   collabService,
   CollabPeer,
@@ -86,61 +86,68 @@ export function CollabModal({ isOpen, onClose, t }: CollabModalProps) {
 
   return (
     <div
-      className={`fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-hidden ${backdropClass}`}
+      className={`fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] bg-[var(--md-sys-color-scrim)]/55 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4 overflow-hidden ${backdropClass}`}
       onClick={triggerClose}
     >
       <div
-        className={`bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e] rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-full sm:max-h-[85dvh] ${dialogClass}`}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-full sm:max-h-[85dvh] ${dialogClass}`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#d8dae5] dark:border-[#43474e]/40 flex items-center justify-between gap-2 shrink-0 bg-[#f8fafd] dark:bg-[#18191c]">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#00468b]/20 dark:bg-[#00468b]/40 border border-[#0b57d0]/30 dark:border-[#a8c7fa]/30 flex items-center justify-center text-[#0b57d0] dark:text-[#a8c7fa]">
+        <div className="relative px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between gap-2 shrink-0 bg-[var(--md-sys-color-surface-container)]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
               <M3Icon name="group" size={20} />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-[#191c20] dark:text-white">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                   {t?.liveCollaboration || 'Live Real-Time Collaboration'}
                 </h3>
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                     isConnected
-                      ? 'bg-[#e7f8ed] text-[#0f5223] dark:bg-[#0f5223] dark:text-[#b4f3b7] border border-[#308745]'
-                      : 'bg-[#ffdad6] text-[#690005] dark:bg-[#690005] dark:text-[#ffdad6] border border-[#ba1a1a]'
+                      ? 'bg-[#e7f8ed] text-[#0f5223] dark:bg-[#0f5223] dark:text-[#b4f3b7] border border-[#308745]/50'
+                      : 'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] border border-[var(--md-sys-color-outline-variant)]'
                   }`}
                 >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      isConnected ? 'bg-[#3ddc84] animate-pulse' : 'bg-[#ff5449]'
-                    }`}
-                  />
-                  {isConnected ? `Online (${latency}ms)` : 'Connecting...'}
+                  {isConnected ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#3ddc84] animate-pulse" />
+                  ) : (
+                    <M3WavyCircularProgress size={11} strokeWidth={4} label="Connecting" />
+                  )}
+                  <span>{isConnected ? `Online (${latency}ms)` : 'Connecting...'}</span>
                 </span>
               </div>
-              <p className="text-xs text-[#5d6168] dark:text-[#8e9199] mt-0.5">
-                Room: <span className="font-mono text-[#0b57d0] dark:text-[#a8c7fa] font-medium">{collabService.getRoomId()}</span>
+              <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5 truncate">
+                Room: <span className="font-mono text-[var(--md-sys-color-primary)] font-medium">{collabService.getRoomId()}</span>
               </p>
             </div>
           </div>
 
           <button
             onClick={triggerClose}
-            className="p-1 rounded-lg text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            aria-label={t?.close || 'Close'}
+            className="p-1.5 rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)] transition-colors cursor-pointer shrink-0"
           >
             <M3Icon name="close" size={18} />
           </button>
+
+          {!isConnected && (
+            <div className="absolute bottom-0 left-0 right-0">
+              <M3LinearProgress label="Connecting to collaboration room" height={2} />
+            </div>
+          )}
         </div>
 
         {/* Modal Tabs */}
-        <div className="flex items-center px-3 sm:px-5 border-b border-[#d8dae5] dark:border-[#43474e]/30 bg-[#f8fafd] dark:bg-[#1e1f22] text-xs shrink-0 overflow-x-auto">
+        <div className="flex items-center px-3 sm:px-5 py-2 gap-1.5 border-b border-[var(--md-sys-color-outline-variant)]/50 bg-[var(--md-sys-color-surface-container-low)] text-xs shrink-0 overflow-x-auto no-scrollbar">
           <button
             onClick={() => setActiveTab('peers')}
-            className={`py-2.5 px-3 font-medium border-b-2 flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+            className={`py-1.5 px-3.5 rounded-full font-medium flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
               activeTab === 'peers'
-                ? 'border-[#0b57d0] text-[#0b57d0] dark:border-[#a8c7fa] dark:text-[#a8c7fa]'
-                : 'border-transparent text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70'
             }`}
           >
             <M3Icon name="people" size={15} />
@@ -148,10 +155,10 @@ export function CollabModal({ isOpen, onClose, t }: CollabModalProps) {
           </button>
           <button
             onClick={() => setActiveTab('conflicts')}
-            className={`py-2.5 px-3 font-medium border-b-2 flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+            className={`py-1.5 px-3.5 rounded-full font-medium flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
               activeTab === 'conflicts'
-                ? 'border-[#0b57d0] text-[#0b57d0] dark:border-[#a8c7fa] dark:text-[#a8c7fa]'
-                : 'border-transparent text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70'
             }`}
           >
             <M3Icon name="sync_problem" size={15} />
@@ -159,10 +166,10 @@ export function CollabModal({ isOpen, onClose, t }: CollabModalProps) {
           </button>
           <button
             onClick={() => setActiveTab('settings')}
-            className={`py-2.5 px-3 font-medium border-b-2 flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+            className={`py-1.5 px-3.5 rounded-full font-medium flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
               activeTab === 'settings'
-                ? 'border-[#0b57d0] text-[#0b57d0] dark:border-[#a8c7fa] dark:text-[#a8c7fa]'
-                : 'border-transparent text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)]/70'
             }`}
           >
             <M3Icon name="tune" size={15} />
@@ -389,13 +396,14 @@ export function CollabModal({ isOpen, onClose, t }: CollabModalProps) {
         </div>
 
         {/* Modal Footer */}
-        <div className="px-4 sm:px-5 py-3 border-t border-[#d8dae5] dark:border-[#43474e]/30 bg-[#f8fafd] dark:bg-[#18191c] flex items-center justify-between gap-2 shrink-0 text-xs">
-          <span className="text-[#5d6168] dark:text-[#8e9199] font-mono text-[11px] truncate">
-            WebSocket Status: {isConnected ? 'Connected' : 'Connecting...'}
+        <div className="px-4 sm:px-5 py-3 border-t border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container)] flex items-center justify-between gap-2 shrink-0 text-xs">
+          <span className="text-[var(--md-sys-color-on-surface-variant)] font-mono text-[11px] truncate flex items-center gap-1.5">
+            {!isConnected && <M3WavyCircularProgress size={12} strokeWidth={4} label="Connecting" />}
+            <span>WebSocket Status: {isConnected ? 'Connected' : 'Connecting...'}</span>
           </span>
           <button
             onClick={triggerClose}
-            className="px-5 py-1.5 rounded-xl bg-[#0b57d0] hover:bg-[#0842a0] text-white font-semibold cursor-pointer transition-colors shadow-sm shrink-0 whitespace-nowrap"
+            className="px-5 py-1.5 rounded-full bg-[var(--md-sys-color-primary)] hover:opacity-90 text-[var(--md-sys-color-on-primary)] font-semibold cursor-pointer transition-all shadow-xs shrink-0 whitespace-nowrap"
           >
             {t?.done || 'Done'}
           </button>

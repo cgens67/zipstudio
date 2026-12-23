@@ -4,7 +4,14 @@
  */
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { M3Icon, M3IconButton, M3Button } from './M3Components';
+import {
+  M3Icon,
+  M3IconButton,
+  M3Button,
+  M3WavyLinearProgress,
+  M3SkeletonList,
+  M3WavyCircularProgress,
+} from './M3Components';
 import { M3Switch } from './M3Switch';
 import { VFile, isBinaryExtension, getFileExtension } from '../utils/fileSystem';
 import { Translations, TRANSLATIONS } from '../utils/i18n';
@@ -258,12 +265,12 @@ export function SearchPanel({
   };
 
   return (
-    <aside className="w-full h-full bg-[#f8fafd] dark:bg-[#18191c] border-r border-[#d8dae5] dark:border-[#43474e]/40 flex flex-col shrink-0 overflow-hidden select-none">
+    <aside className="w-full h-full m3-surface-panel flex flex-col shrink-0 overflow-hidden select-none">
       {/* Header */}
-      <div className="h-10 px-3 bg-[#ffffff] dark:bg-[#1e1f22] border-b border-[#d8dae5] dark:border-[#43474e]/30 flex items-center justify-between shrink-0">
+      <div className="h-10 px-3 bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
-          <M3Icon name="search" size={18} className="text-[#0b57d0] dark:text-[#a8c7fa]" />
-          <span className="text-xs font-semibold text-[#191c20] dark:text-white uppercase tracking-wider">
+          <M3Icon name="search" size={18} className="text-[var(--md-sys-color-primary)]" />
+          <span className="text-xs font-bold text-[var(--md-sys-color-on-surface)] uppercase tracking-wider">
             {t.search}
           </span>
         </div>
@@ -276,7 +283,7 @@ export function SearchPanel({
       </div>
 
       {/* Search Input Controls */}
-      <div className="p-3 bg-[#ffffff] dark:bg-[#1e1f22] border-b border-[#d8dae5] dark:border-[#43474e]/30 space-y-2 shrink-0">
+      <div className="relative p-3 bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/60 space-y-2 shrink-0">
         {/* Search row */}
         <div className="relative flex items-center">
           <button
@@ -388,7 +395,7 @@ export function SearchPanel({
                 </span>
               )}
               {isSearching && (
-                <span className="inline-block w-3 h-3 border-2 border-[#0b57d0] dark:border-[#a8c7fa] border-t-transparent rounded-full animate-spin ml-1" />
+                <M3WavyCircularProgress size={14} strokeWidth={2} label="Searching files" className="ml-1" />
               )}
             </div>
             {searchResults.length > 0 && (
@@ -409,24 +416,31 @@ export function SearchPanel({
             )}
           </div>
         )}
+        {isSearching && (
+          <div className="pt-1">
+            <M3WavyLinearProgress label="Searching workspace files" height={8} />
+          </div>
+        )}
       </div>
 
       {/* Results List */}
       <div className="flex-1 overflow-y-auto">
         {!searchQuery.trim() ? (
-          <div className="p-6 text-center text-xs text-[#8e9199]">
-            <M3Icon name="search" size={32} className="mx-auto mb-2 opacity-40 text-[#a8c7fa]" />
+          <div className="p-6 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <M3Icon name="search" size={32} className="mx-auto mb-2 opacity-40 text-[var(--md-sys-color-primary)]" />
             <p>{t.searchAcrossWorkspace}</p>
           </div>
         ) : isSearching && searchResults.length === 0 ? (
-          <div className="p-6 text-center text-xs text-[#8e9199]">
-            <div className="w-6 h-6 border-2 border-[#0b57d0] dark:border-[#a8c7fa] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-            <p>Searching workspace files...</p>
+          <div className="py-2">
+            <p className="px-3 pb-1 text-[11px] font-medium text-[var(--md-sys-color-primary)]">
+              Searching workspace files…
+            </p>
+            <M3SkeletonList variant="list" rows={6} />
           </div>
         ) : searchResults.length === 0 ? (
-          <div className="p-6 text-center text-xs text-[#8e9199]">
-            <M3Icon name="search_off" size={32} className="mx-auto mb-2 opacity-40 text-[#ff8585]" />
-            <p className="text-[#e2e2e6] font-medium mb-1">{t.noResults}</p>
+          <div className="p-6 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <M3Icon name="search_off" size={32} className="mx-auto mb-2 opacity-50 text-[var(--md-sys-color-error)]" />
+            <p className="text-[var(--md-sys-color-on-surface)] font-semibold mb-1">{t.noResults}</p>
             <p>0 matches for &ldquo;{searchQuery}&rdquo;</p>
           </div>
         ) : (
@@ -513,8 +527,8 @@ export function SearchPanel({
 
       {/* In-UI Replace All Confirmation Dialog with Material 3 Expressive Switch */}
       {showReplaceConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#a8c7fa]/40 rounded-2xl w-full max-w-sm p-5 shadow-2xl m3-dialog-bounce space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] w-full max-w-sm p-6 shadow-2xl m3-dialog-bounce space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#00468b]/20 dark:bg-[#00468b]/40 border border-[#0b57d0]/30 dark:border-[#a8c7fa]/30 flex items-center justify-center text-[#0b57d0] dark:text-[#a8c7fa] shrink-0">
                 <M3Icon name="find_replace" size={24} />

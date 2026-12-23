@@ -61,13 +61,13 @@ export function DiffViewer({
   return (
     <div
       data-testid="editor-diff-viewer"
-      className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[#f8fafd] dark:bg-[#121316] text-[#191c20] dark:text-[#e2e2e6]"
+      className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[var(--md-sys-color-surface-dim)] text-[var(--md-sys-color-on-surface)]"
     >
       {/* Diff Mode Action Header */}
-      <div className="px-3 py-2 bg-white dark:bg-[#18191c] border-b border-[#d8dae5] dark:border-[#43474e]/40 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div className="px-3 py-2 bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <span
-            className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase shrink-0 ${statusBadgeClass}`}
+            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase shrink-0 ${statusBadgeClass}`}
           >
             {statusLabel}
           </span>
@@ -88,16 +88,16 @@ export function DiffViewer({
           <div
             role="group"
             aria-label="Diff view layout"
-            className="flex items-center bg-[#f0f2f8] dark:bg-[#121316] rounded-lg p-0.5 border border-[#d8dae5] dark:border-[#43474e]/50"
+            className="flex items-center bg-[var(--md-sys-color-surface-container)] rounded-full p-0.5 border border-[var(--md-sys-color-outline-variant)]/70"
           >
             <button
               type="button"
               onClick={() => onChangeViewStyle('inline')}
               aria-pressed={viewStyle === 'inline'}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 cursor-pointer transition-colors ${
+              className={`px-3 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 cursor-pointer transition-all ${
                 viewStyle === 'inline'
-                  ? 'bg-[#0b57d0] text-white dark:bg-[#a8c7fa] dark:text-[#003062] font-semibold shadow-xs'
-                  : 'text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white'
+                  ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                  : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
               }`}
             >
               <M3Icon name="view_agenda" size={13} />
@@ -107,10 +107,10 @@ export function DiffViewer({
               type="button"
               onClick={() => onChangeViewStyle('side-by-side')}
               aria-pressed={viewStyle === 'side-by-side'}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 cursor-pointer transition-colors ${
+              className={`px-3 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 cursor-pointer transition-all ${
                 viewStyle === 'side-by-side'
-                  ? 'bg-[#0b57d0] text-white dark:bg-[#a8c7fa] dark:text-[#003062] font-semibold shadow-xs'
-                  : 'text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white'
+                  ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold shadow-xs'
+                  : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
               }`}
             >
               <M3Icon name="vertical_split" size={13} />
