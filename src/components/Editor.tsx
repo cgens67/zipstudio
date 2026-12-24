@@ -681,15 +681,26 @@ export function Editor({
       </div>
 
       {/* Editor Controls & Hotkeys Bar */}
-      <div className="h-10 px-3 bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/50 flex items-center justify-between text-xs shrink-0 gap-2 overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-2 truncate shrink-0">
-          <span className="text-[var(--md-sys-color-primary)] font-mono font-semibold truncate max-w-[180px]">
+      <div className="min-h-10 py-1.5 sm:py-0 sm:h-10 px-2.5 sm:px-3 bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/50 flex flex-wrap sm:flex-nowrap items-center justify-between text-xs shrink-0 gap-x-2 gap-y-1.5">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
+          <span
+            className="text-[var(--md-sys-color-primary)] font-mono font-semibold truncate min-w-0"
+            title={displayFile.path}
+          >
             {displayFile.path}
           </span>
-          <M3Badge variant="secondary">{lang.toUpperCase()}</M3Badge>
-          <span className="text-[var(--md-sys-color-on-surface-variant)] text-[11px] shrink-0 font-mono">
-            {lineCount} {t.linesLabel}
-          </span>
+          <M3Badge variant="secondary" className="shrink-0">
+            {lang.toUpperCase()}
+          </M3Badge>
+          {displayFile.isBinary ? (
+            <span className="text-[var(--md-sys-color-on-surface-variant)] text-[11px] shrink-0 font-mono">
+              {formatBytes(displayFile.size)}
+            </span>
+          ) : (
+            <span className="text-[var(--md-sys-color-on-surface-variant)] text-[11px] shrink-0 font-mono">
+              {lineCount} {t.linesLabel}
+            </span>
+          )}
 
           {/* Live Collaborators in this file */}
           {remoteCursors.length > 0 && (
@@ -721,23 +732,33 @@ export function Editor({
           )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {/* Undo / Redo */}
-          <M3IconButton
-            size="sm"
-            icon="undo"
-            label={t.undo}
-            disabled={!canUndo}
-            onClick={handleUndo}
-          />
-          <M3IconButton
-            size="sm"
-            icon="redo"
-            label={t.redo}
-            disabled={!canRedo}
-            onClick={handleRedo}
-          />
-          <M3IconButton size="sm" icon="content_cut" label={t.deleteLine} onClick={handleDeleteLine} />
+        <div
+          className={`flex items-center gap-1 shrink-0 ${
+            displayFile.isBinary
+              ? ''
+              : 'w-full sm:w-auto justify-between sm:justify-end overflow-x-auto no-scrollbar'
+          }`}
+        >
+          {!displayFile.isBinary && (
+            <>
+              {/* Undo / Redo */}
+              <M3IconButton
+                size="sm"
+                icon="undo"
+                label={t.undo}
+                disabled={!canUndo}
+                onClick={handleUndo}
+              />
+              <M3IconButton
+                size="sm"
+                icon="redo"
+                label={t.redo}
+                disabled={!canRedo}
+                onClick={handleRedo}
+              />
+              <M3IconButton size="sm" icon="content_cut" label={t.deleteLine} onClick={handleDeleteLine} />
+            </>
+          )}
 
           {/* Diff Mode Toggle (shown whenever active file has working-tree changes) */}
           {fileDiff && onToggleDiffMode && (
@@ -745,7 +766,7 @@ export function Editor({
               type="button"
               onClick={() => onToggleDiffMode(!isDiffActive)}
               aria-pressed={isDiffActive}
-              className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer ${
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 isDiffActive
                   ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold shadow-xs'
                   : 'bg-[#fef3c7] text-[#78350f] border border-[#d97706]/30 hover:bg-[#fde68a] dark:bg-[var(--md-sys-color-surface-container-highest)] dark:text-[#ffd54f] dark:border-[#ffd54f]/30 dark:hover:text-white'
@@ -757,80 +778,84 @@ export function Editor({
             </button>
           )}
 
-          {/* In-File Search Button (Does NOT open global Search in Code!) */}
-          <M3IconButton
-            size="sm"
-            icon="search"
-            label={`${t.findInFile} (Ctrl+F)`}
-            variant={showFindBar ? 'filled' : 'standard'}
-            disabled={isDiffActive}
-            onClick={() => {
-              if (showFindBar) {
-                setShowFindBar(false);
-              } else {
-                openFindBar();
-              }
-            }}
-          />
+          {!displayFile.isBinary && (
+            <>
+              {/* In-File Search Button (Does NOT open global Search in Code!) */}
+              <M3IconButton
+                size="sm"
+                icon="search"
+                label={`${t.findInFile} (Ctrl+F)`}
+                variant={showFindBar ? 'filled' : 'standard'}
+                disabled={isDiffActive}
+                onClick={() => {
+                  if (showFindBar) {
+                    setShowFindBar(false);
+                  } else {
+                    openFindBar();
+                  }
+                }}
+              />
 
-          <div className="w-[1px] h-3.5 bg-[#43474e]/50 mx-1" />
+              <div className="w-[1px] h-3.5 bg-[#43474e]/50 mx-0.5 shrink-0" />
 
-          {/* Syntax Highlighting Toggle */}
-          <button
-            type="button"
-            onClick={() => setSyntaxHighlighting(!syntaxHighlighting)}
-            aria-label={t.syntaxHighlighting}
-            aria-pressed={syntaxHighlighting}
-            className={`px-2 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
-              syntaxHighlighting
-                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold'
-                : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-            }`}
-            title={t.syntaxHighlighting}
-          >
-            <M3Icon name="palette" size={14} />
-            <span className="hidden 2xl:inline">{t.syntaxHighlighting}</span>
-          </button>
+              {/* Syntax Highlighting Toggle */}
+              <button
+                type="button"
+                onClick={() => setSyntaxHighlighting(!syntaxHighlighting)}
+                aria-label={t.syntaxHighlighting}
+                aria-pressed={syntaxHighlighting}
+                className={`px-2 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
+                  syntaxHighlighting
+                    ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold'
+                    : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                }`}
+                title={t.syntaxHighlighting}
+              >
+                <M3Icon name="palette" size={14} />
+                <span className="hidden 2xl:inline">{t.syntaxHighlighting}</span>
+              </button>
 
-          {/* Plain English Mode Toggle (Trilingual) */}
-          <button
-            type="button"
-            onClick={() => setPlainEnglishMode(!plainEnglishMode)}
-            aria-label={t.plainEnglish}
-            aria-pressed={plainEnglishMode}
-            className={`px-2 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
-              plainEnglishMode
-                ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold'
-                : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-            }`}
-            title={t.plainEnglishDesc}
-          >
-            <M3Icon name="translate" size={14} />
-            <span className="hidden 2xl:inline">{t.plainEnglish}</span>
-          </button>
+              {/* Plain English Mode Toggle (Trilingual) */}
+              <button
+                type="button"
+                onClick={() => setPlainEnglishMode(!plainEnglishMode)}
+                aria-label={t.plainEnglish}
+                aria-pressed={plainEnglishMode}
+                className={`px-2 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
+                  plainEnglishMode
+                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold'
+                    : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                }`}
+                title={t.plainEnglishDesc}
+              >
+                <M3Icon name="translate" size={14} />
+                <span className="hidden 2xl:inline">{t.plainEnglish}</span>
+              </button>
 
-          {/* Font Size controls */}
-          <M3IconButton
-            size="sm"
-            icon="remove"
-            label={t.decreaseFont}
-            onClick={() => setFontSize(Math.max(11, fontSize - 1))}
-          />
-          <span className="text-[11px] text-[#8e9199] w-4 text-center font-mono">{fontSize}</span>
-          <M3IconButton
-            size="sm"
-            icon="add"
-            label={t.increaseFont}
-            onClick={() => setFontSize(Math.min(22, fontSize + 1))}
-          />
+              {/* Font Size controls */}
+              <M3IconButton
+                size="sm"
+                icon="remove"
+                label={t.decreaseFont}
+                onClick={() => setFontSize(Math.max(11, fontSize - 1))}
+              />
+              <span className="text-[11px] text-[#8e9199] w-4 text-center font-mono shrink-0">{fontSize}</span>
+              <M3IconButton
+                size="sm"
+                icon="add"
+                label={t.increaseFont}
+                onClick={() => setFontSize(Math.min(22, fontSize + 1))}
+              />
 
-          {/* Word Wrap Toggle */}
-          <M3IconButton
-            size="sm"
-            icon={wordWrap ? 'wrap_text' : 'format_align_left'}
-            label={t.toggleWordWrap}
-            onClick={() => setWordWrap(!wordWrap)}
-          />
+              {/* Word Wrap Toggle */}
+              <M3IconButton
+                size="sm"
+                icon={wordWrap ? 'wrap_text' : 'format_align_left'}
+                label={t.toggleWordWrap}
+                onClick={() => setWordWrap(!wordWrap)}
+              />
+            </>
+          )}
 
           {/* Maximize / Restore Editor Button */}
           {onMaximize && (
@@ -904,15 +929,15 @@ export function Editor({
             }
             if (activeFile.content.startsWith('data:image/') || isImageExtension(ext)) {
               return (
-                <div className="flex-1 flex flex-col items-center justify-center p-6 bg-[#121316]">
-                  <div className="max-w-md max-h-[70%] border border-[#43474e] rounded-xl p-2 bg-[#1e1f22] shadow-2xl">
+                <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 bg-[#121316] overflow-y-auto">
+                  <div className="w-full max-w-md border border-[#43474e] rounded-2xl p-2 bg-[#1e1f22] shadow-2xl">
                     <img
                       src={activeFile.content}
                       alt={activeFile.name}
-                      className="max-h-[300px] w-auto mx-auto object-contain rounded-lg"
+                      className="max-h-[45vh] max-w-full w-auto mx-auto object-contain rounded-xl"
                     />
                   </div>
-                  <p className="text-xs text-[#8e9199] mt-3 font-mono">
+                  <p className="text-xs text-[#8e9199] mt-3 font-mono text-center break-all max-w-full px-2">
                     {activeFile.name} ({formatBytes(activeFile.size)})
                   </p>
                 </div>
@@ -1316,13 +1341,22 @@ export function Editor({
             <span className="text-[var(--md-sys-color-primary)] font-semibold">
               DIFF MODE (+{fileDiff.additions} / -{fileDiff.deletions})
             </span>
+          ) : displayFile.isBinary ? (
+            <>
+              <span className="text-[var(--md-sys-color-primary)] font-medium">
+                Binary Asset
+              </span>
+              <span>{formatBytes(displayFile.size)}</span>
+            </>
           ) : (
-            <span className="text-[var(--md-sys-color-primary)] font-medium">
-              {t.linesLabel} {cursorPos.line}, {t.spaces} {cursorPos.col}
-            </span>
+            <>
+              <span className="text-[var(--md-sys-color-primary)] font-medium">
+                {t.linesLabel} {cursorPos.line}, {t.spaces} {cursorPos.col}
+              </span>
+              <span>{t.spaces}: {tabSize}</span>
+              <span>UTF-8</span>
+            </>
           )}
-          <span>{t.spaces}: {tabSize}</span>
-          <span>UTF-8</span>
         </div>
         <div className="flex items-center gap-3 shrink-0">
           <span className="text-[var(--md-sys-color-on-surface)] font-semibold">{lang.toUpperCase()}</span>

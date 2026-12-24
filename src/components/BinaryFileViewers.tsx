@@ -88,17 +88,17 @@ export function FontSpecimenViewer({ file, t }: BinaryViewerProps) {
   return (
     <div className="w-full h-full flex flex-col bg-[#f0f2f8] dark:bg-[#121316] text-[#191c20] dark:text-[#e2e2e6] overflow-y-auto p-4 md:p-6 space-y-4">
       {/* Header Card */}
-      <div className="bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/50 rounded-2xl p-4 shadow-lg flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#00468b]/20 dark:bg-[#00468b]/40 border border-[#0b57d0]/30 dark:border-[#a8c7fa]/30 flex items-center justify-center text-[#0b57d0] dark:text-[#a8c7fa]">
+      <div className="bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/50 rounded-2xl p-3.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <div className="w-10 h-10 rounded-xl bg-[#00468b]/20 dark:bg-[#00468b]/40 border border-[#0b57d0]/30 dark:border-[#a8c7fa]/30 flex items-center justify-center text-[#0b57d0] dark:text-[#a8c7fa] shrink-0">
             <M3Icon name="font_download" size={24} />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-[#191c20] dark:text-white">{file.name}</h2>
-              <M3Badge variant="primary">{ext.toUpperCase()}</M3Badge>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="text-sm sm:text-base font-semibold text-[#191c20] dark:text-white truncate min-w-0">{file.name}</h2>
+              <M3Badge variant="primary" className="shrink-0">{ext.toUpperCase()}</M3Badge>
             </div>
-            <p className="text-xs text-[#5d6168] dark:text-[#8e9199] font-mono mt-0.5">
+            <p className="text-xs text-[#5d6168] dark:text-[#8e9199] font-mono mt-0.5 truncate" title={`${formatBytes(file.size)} • ${file.path}`}>
               {formatBytes(file.size)} • {file.path}
             </p>
           </div>
@@ -136,7 +136,7 @@ export function FontSpecimenViewer({ file, t }: BinaryViewerProps) {
       {/* Font Controls Toolbar */}
       <div className="bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/40 rounded-2xl p-4 shadow-sm flex flex-wrap items-center gap-4 text-xs relative z-10 shrink-0">
         {/* Sample Text Input */}
-        <div className="flex-1 min-w-[240px]">
+        <div className="w-full sm:flex-1 sm:min-w-[220px] min-w-0">
           <label className="text-[11px] font-semibold uppercase text-[#5d6168] dark:text-[#8e9199] block mb-1">
             {t?.customPreviewText || 'Custom Preview Text'}
           </label>
@@ -150,7 +150,7 @@ export function FontSpecimenViewer({ file, t }: BinaryViewerProps) {
         </div>
 
         {/* Font Size Slider */}
-        <div className="w-48">
+        <div className="w-full sm:w-48">
           <div className="flex justify-between items-center mb-1">
             <span className="text-[11px] font-semibold uppercase text-[#5d6168] dark:text-[#8e9199]">{t?.sizeLabel || 'Size'}</span>
             <span className="font-mono text-[#0b57d0] dark:text-[#a8c7fa] font-bold">{fontSize}px</span>
@@ -166,7 +166,7 @@ export function FontSpecimenViewer({ file, t }: BinaryViewerProps) {
         </div>
 
         {/* Letter Spacing */}
-        <div className="w-36">
+        <div className="w-full sm:w-36">
           <div className="flex justify-between items-center mb-1">
             <span className="text-[11px] font-semibold uppercase text-[#5d6168] dark:text-[#8e9199]">{t?.spacingLabel || 'Spacing'}</span>
             <span className="font-mono text-[#0b57d0] dark:text-[#a8c7fa]">{letterSpacing}px</span>
@@ -718,21 +718,32 @@ export function MediaPlayer({ file, t }: BinaryViewerProps) {
     <div
       ref={containerRef}
       onMouseMove={handleMouseMove}
-      className="w-full h-full flex flex-col items-center justify-center bg-[#f0f2f8] dark:bg-[#121316] text-[#191c20] dark:text-[#e2e2e6] p-4 md:p-6 overflow-y-auto"
+      onTouchStart={handleMouseMove}
+      className="w-full h-full flex flex-col items-center bg-[#f0f2f8] dark:bg-[#121316] text-[#191c20] dark:text-[#e2e2e6] p-2.5 sm:p-4 md:p-6 overflow-y-auto overflow-x-hidden"
     >
-      <div className="max-w-2xl w-full bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/50 rounded-2xl p-5 md:p-6 shadow-2xl space-y-4 m3-dialog-bounce relative overflow-hidden">
+      <div className="max-w-2xl w-full my-auto bg-white dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/50 rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-2xl space-y-3.5 sm:space-y-4 m3-dialog-bounce relative overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-[#d8dae5] dark:border-[#43474e]/30">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-[#00468b]/20 dark:bg-[#00468b]/40 border border-[#0b57d0]/30 dark:border-[#a8c7fa]/30 flex items-center justify-center text-[#0b57d0] dark:text-[#a8c7fa] shrink-0">
-              <M3Icon name={isAudio ? 'audiotrack' : 'videocam'} size={28} />
+        <div className="flex items-start sm:items-center justify-between gap-2.5 pb-3 border-b border-[#d8dae5] dark:border-[#43474e]/30">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-[#00468b]/20 dark:bg-[#00468b]/40 border border-[#0b57d0]/30 dark:border-[#a8c7fa]/30 flex items-center justify-center text-[#0b57d0] dark:text-[#a8c7fa] shrink-0">
+              <M3Icon name={isAudio ? 'audiotrack' : 'videocam'} size={24} />
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold text-[#191c20] dark:text-white truncate max-w-sm">{file.name}</h3>
-                <M3Badge variant={isAudio ? 'success' : 'primary'}>{ext.toUpperCase()}</M3Badge>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <h3
+                  className="text-xs sm:text-sm font-semibold text-[#191c20] dark:text-white truncate min-w-0"
+                  title={file.name}
+                >
+                  {file.name}
+                </h3>
+                <M3Badge variant={isAudio ? 'success' : 'primary'} className="shrink-0">
+                  {ext.toUpperCase()}
+                </M3Badge>
               </div>
-              <p className="text-xs text-[#5d6168] dark:text-[#8e9199] font-mono mt-0.5">
+              <p
+                className="text-[11px] sm:text-xs text-[#5d6168] dark:text-[#8e9199] font-mono mt-0.5 truncate"
+                title={`${formatBytes(file.size)} • ${file.path}`}
+              >
                 {formatBytes(file.size)} • {file.path}
               </p>
             </div>
@@ -741,7 +752,8 @@ export function MediaPlayer({ file, t }: BinaryViewerProps) {
           <a
             href={file.content}
             download={file.name}
-            className="px-3 py-1.5 rounded-xl bg-[#d3e3fd] hover:bg-[#c2e7ff] text-[#041e49] dark:bg-[#2b2d30] dark:hover:bg-[#383a3e] dark:text-[#a8c7fa] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-[#d8dae5] dark:border-transparent"
+            aria-label={`Download ${file.name}`}
+            className="shrink-0 px-2.5 py-2 sm:px-3 sm:py-1.5 rounded-xl bg-[#d3e3fd] hover:bg-[#c2e7ff] text-[#041e49] dark:bg-[#2b2d30] dark:hover:bg-[#383a3e] dark:text-[#a8c7fa] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-[#d8dae5] dark:border-transparent"
             title="Download original file"
           >
             <M3Icon name="download" size={16} />
@@ -918,7 +930,7 @@ export function MediaPlayer({ file, t }: BinaryViewerProps) {
                 onPlay={() => setIsPlaying(true)}
                 onPause={() => setIsPlaying(false)}
                 onEnded={() => setIsPlaying(false)}
-                className="max-h-[55vh] w-auto max-w-full rounded-2xl cursor-pointer"
+                className="max-h-[42vh] sm:max-h-[55vh] w-full max-w-full object-contain rounded-2xl cursor-pointer"
               />
 
               {/* Big Centered Play Button when paused */}
@@ -988,18 +1000,18 @@ export function MediaPlayer({ file, t }: BinaryViewerProps) {
         )}
 
         {/* Playback Speed Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#43474e]/30 text-xs">
-          <div className="flex items-center gap-1.5 text-[#8e9199]">
-            <M3Icon name="speed" size={16} />
-            <span>Playback Speed:</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#d8dae5]/70 dark:border-[#43474e]/30 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-[#5d6168] dark:text-[#8e9199] min-w-0">
+            <M3Icon name="speed" size={16} className="shrink-0" />
+            <span className="shrink-0">Speed:</span>
             {[0.75, 1, 1.25, 1.5, 2].map((spd) => (
               <button
                 key={spd}
                 onClick={() => handleSpeedChange(spd)}
-                className={`px-2 py-0.5 rounded-md font-mono text-[11px] transition-colors cursor-pointer ${
+                className={`px-2 py-0.5 rounded-full font-mono text-[11px] transition-colors cursor-pointer shrink-0 ${
                   playbackSpeed === spd
                     ? 'bg-[#a8c7fa] text-[#003062] font-bold'
-                    : 'bg-[#2b2d30] text-[#c4c6d0] hover:text-white'
+                    : 'bg-[#f0f2f8] dark:bg-[#2b2d30] text-[#191c20] dark:text-[#c4c6d0] hover:opacity-90'
                 }`}
               >
                 {spd}x
@@ -1169,24 +1181,29 @@ export function BinaryAssetViewer({ file, t }: BinaryAssetViewerProps) {
   return (
     <div className="w-full h-full flex flex-col bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] overflow-y-auto p-4 md:p-6 space-y-4">
       {/* Header Card */}
-      <div className="relative overflow-hidden bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/70 rounded-[24px] p-5 shadow-sm flex flex-wrap items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-center">
-            <M3Icon name={getIconName()} size={28} className={getIconColor()} />
+      <div className="relative overflow-hidden bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/70 rounded-[24px] p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-center shrink-0">
+            <M3Icon name={getIconName()} size={26} className={getIconColor()} />
           </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base font-semibold text-[var(--md-sys-color-on-surface)] tracking-tight">{file.name}</h2>
-              <M3Badge variant={getBadgeVariant()}>{ext.toUpperCase() || 'BIN'}</M3Badge>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2
+                className="text-sm sm:text-base font-semibold text-[var(--md-sys-color-on-surface)] tracking-tight truncate min-w-0"
+                title={file.name}
+              >
+                {file.name}
+              </h2>
+              <M3Badge variant={getBadgeVariant()} className="shrink-0">{ext.toUpperCase() || 'BIN'}</M3Badge>
             </div>
-            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] font-mono mt-0.5">
+            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] font-mono mt-0.5 truncate">
               {getTypeDescription()} • {formatBytes(file.size)}
             </p>
           </div>
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {isArchive && entries.length > 0 && (
             <div className="flex items-center bg-[var(--md-sys-color-surface-container-highest)]/70 p-1 rounded-full border border-[var(--md-sys-color-outline-variant)]/50 gap-1 text-xs mr-1">
               <button

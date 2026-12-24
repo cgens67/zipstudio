@@ -661,7 +661,7 @@ export default function App() {
               .then((repoIssues) => setIssues(repoIssues))
               .catch(() => {}),
             client
-              .getRepoCommits(owner, repoName, targetBranch, 400)
+              .getRepoCommits(owner, repoName, targetBranch, 100)
               .then((repoCommits) => setCommits(repoCommits))
               .catch(() => {}),
           ]);
@@ -721,6 +721,77 @@ export default function App() {
 
     try {
       const [owner, repoName] = repo.fullName.split('/');
+      setCommitCommentsMap({});
+
+      // Fetch repository metadata, commits, and file tree/blobs IN PARALLEL for fast loading
+      const metadataPromise = Promise.all([
+        client
+          .getBranches(owner, repoName, controller.signal)
+          .then((branchList) => {
+            if (isStale()) return;
+            if (branchList.length > 0) {
+              setBranches(
+                branchList.map((b) => ({
+                  name: b,
+                  isCurrent: b === branch,
+                  isDefault: b === repo.defaultBranch,
+                  commitSha: 'HEAD',
+                }))
+              );
+            }
+          })
+          .catch((e) => {
+            if (isGitHubAuthError(e)) throw e;
+          }),
+        client
+          .getPullRequests(owner, repoName, controller.signal)
+          .then((prs) => {
+            if (isStale()) return;
+            setPullRequests(
+              prs.map((p) => ({
+                id: p.id,
+                number: p.number,
+                title: p.title,
+                description: p.body || '',
+                headBranch: p.head?.ref || '',
+                baseBranch: p.base?.ref || '',
+                state: p.state as any,
+                author: {
+                  login: p.user?.login || '',
+                  avatarUrl: p.user?.avatar_url || '',
+                },
+                createdAt: new Date(p.created_at).getTime(),
+                updatedAt: p.updated_at ? new Date(p.updated_at).getTime() : undefined,
+                htmlUrl: p.html_url,
+                commentsCount: typeof p.comments === 'number' ? p.comments : 0,
+                reviews: [],
+                diffs: [],
+              }))
+            );
+          })
+          .catch((e) => {
+            if (isGitHubAuthError(e)) throw e;
+          }),
+        client
+          .getIssues(owner, repoName, 'all', controller.signal)
+          .then((repoIssues) => {
+            if (!isStale()) setIssues(repoIssues);
+          })
+          .catch(() => {}),
+        client
+          .getRepoCommits(owner, repoName, branch, 100, controller.signal)
+          .then((repoCommits) => {
+            if (isStale()) return;
+            setCommits(repoCommits);
+            addGitLog(`Loaded ${repoCommits.length} commits from ${repo.fullName}@${branch}`);
+          })
+          .catch((commitErr: any) => {
+            if (commitErr?.name === 'AbortError' || isStale()) return;
+            if (isGitHubAuthError(commitErr)) throw commitErr;
+            console.warn('Failed loading commits:', commitErr);
+          }),
+      ]);
+
       const repoFiles = await client.fetchRepoTree(
         owner,
         repoName,
@@ -752,67 +823,7 @@ export default function App() {
         addGitLog(`Repository ${repo.fullName} has an empty tree or default branch.`);
       }
 
-      // Fetch branches and PRs
-      const branchList = await client.getBranches(owner, repoName, controller.signal);
-      if (isStale()) return;
-
-      if (branchList.length > 0) {
-        setBranches(
-          branchList.map((b) => ({
-            name: b,
-            isCurrent: b === branch,
-            isDefault: b === repo.defaultBranch,
-            commitSha: 'HEAD',
-          }))
-        );
-      }
-
-      const [prs, repoIssues] = await Promise.all([
-        client.getPullRequests(owner, repoName, controller.signal),
-        client.getIssues(owner, repoName, 'all', controller.signal).catch(() => []),
-      ]);
-      if (isStale()) return;
-
-      setPullRequests(
-        prs.map((p) => ({
-          id: p.id,
-          number: p.number,
-          title: p.title,
-          description: p.body || '',
-          headBranch: p.head?.ref || '',
-          baseBranch: p.base?.ref || '',
-          state: p.state as any,
-          author: {
-            login: p.user?.login || '',
-            avatarUrl: p.user?.avatar_url || '',
-          },
-          createdAt: new Date(p.created_at).getTime(),
-          updatedAt: p.updated_at ? new Date(p.updated_at).getTime() : undefined,
-          htmlUrl: p.html_url,
-          commentsCount: typeof p.comments === 'number' ? p.comments : 0,
-          reviews: [],
-          diffs: [],
-        }))
-      );
-      setIssues(repoIssues);
-      setCommitCommentsMap({});
-
-      // Fetch repository commit history
-      try {
-        const repoCommits = await client.getRepoCommits(
-          owner,
-          repoName,
-          branch,
-          400,
-          controller.signal
-        );
-        if (isStale()) return;
-        setCommits(repoCommits);
-        addGitLog(`Loaded ${repoCommits.length} commits from ${repo.fullName}@${branch}`);
-      } catch (commitErr: any) {
-        if (commitErr?.name === 'AbortError' || isStale()) return;
-        console.warn('Failed loading commits:', commitErr);
-      }
+      await metadataPromise;
     } catch (err: any) {
       if (err?.name === 'AbortError' || controller.signal.aborted) {
         return;
@@ -1060,7 +1071,8 @@ export default function App() {
         shouldCleanOverwrite,
         deletedPaths,
         parentOverride,
-        isForce
+        isForce,
+        { existingBaseFiles: baseFiles }
       );
 
       const commit: GitCommit = {
@@ -2233,15 +2245,15 @@ export default function App() {
       >
         {/* Mobile Top App Bar */}
         <header className="relative h-13 px-3 m3-surface-bar flex items-center justify-between shrink-0 gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <div className="w-7 h-7 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
               <M3Icon name="folder_zip" size={17} />
             </div>
             <span className="font-bold text-xs tracking-tight text-[var(--md-sys-color-on-surface)] shrink-0">
               {t.appName}
             </span>
-            <span className="text-[var(--md-sys-color-outline-variant)]">/</span>
-            <span className="text-[11px] font-mono text-[var(--md-sys-color-on-surface-variant)] truncate max-w-[96px]">
+            <span className="text-[var(--md-sys-color-outline-variant)] shrink-0">/</span>
+            <span className="text-[11px] font-mono text-[var(--md-sys-color-on-surface-variant)] truncate min-w-0">
               {selectedRepo?.name || 'repo'}
             </span>
           </div>

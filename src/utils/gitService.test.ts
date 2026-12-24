@@ -14,7 +14,8 @@ import {
   sanitizeGitHubToken,
   isGitHubAuthError,
 } from './gitService.ts';
-import type { VFile } from './gitService.ts';
+import type { VFileRef } from './gitService.ts';
+import type { VFile } from './fileSystem.ts';
 
 test('computeFileDiff detects added files', () => {
   const diff = computeFileDiff('index.html', null, '<h1>Hello World</h1>\n<p>Welcome</p>');
@@ -302,4 +303,193 @@ test('GitHubApiClient Issues and Comments methods filter PRs and map comments cl
     globalThis.fetch = originalFetch;
   }
 });
+
+test('GitHubApiClient retries transient Failed to fetch network errors and surfaces clear error if exhausted', async () => {
+  const originalFetch = globalThis.fetch;
+  let attempts = 0;
+
+  // 1. Transient failure twice, succeeds on 3rd attempt
+  globalThis.fetch = (async () => {
+    attempts++;
+    if (attempts < 3) {
+      throw new TypeError('Failed to fetch');
+    }
+    return new Response(
+      JSON.stringify({ login: 'octocat', name: 'Octo', avatar_url: '', html_url: '', public_repos: 1 }),
+      { status: 200 }
+    );
+  }) as typeof fetch;
+
+  try {
+    const client = new GitHubApiClient('valid-token');
+    const user = await client.getAuthenticatedUser();
+    assert.equal(user.login, 'octocat');
+    assert.equal(attempts, 3);
+
+    // 2. Always fails -> descriptive GitHubApiError(0, ...)
+    attempts = 0;
+    globalThis.fetch = (async () => {
+      attempts++;
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+
+    await assert.rejects(
+      () => client.getAuthenticatedUser(),
+      (err: any) =>
+        err instanceof GitHubApiError &&
+        err.status === 0 &&
+        err.message.includes('Network error contacting GitHub API') &&
+        err.message.includes('Failed to fetch')
+    );
+    assert.equal(attempts, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('GitHubApiClient.commitAndPushFiles reuses unchanged base SHAs and offloads large text blobs', async () => {
+  const originalFetch = globalThis.fetch;
+  const blobUploads: Array<{ encoding: string; size: number }> = [];
+  let postedTree: any = null;
+  let patchedRef: any = null;
+
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    if (u.endsWith('/git/ref/heads/main') && (!init?.method || init.method === 'GET')) {
+      return new Response(JSON.stringify({ object: { sha: 'parent-commit-sha' } }), { status: 200 });
+    }
+    if (u.endsWith('/git/commits/parent-commit-sha')) {
+      return new Response(JSON.stringify({ tree: { sha: 'base-tree-sha' } }), { status: 200 });
+    }
+    if (u.endsWith('/git/blobs') && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body || '{}'));
+      blobUploads.push({ encoding: body.encoding, size: String(body.content || '').length });
+      return new Response(JSON.stringify({ sha: `uploaded-sha-${blobUploads.length}` }), { status: 201 });
+    }
+    if (u.endsWith('/git/trees') && init?.method === 'POST') {
+      postedTree = JSON.parse(String(init.body || '{}'));
+      return new Response(JSON.stringify({ sha: 'new-tree-sha' }), { status: 201 });
+    }
+    if (u.endsWith('/git/commits') && init?.method === 'POST') {
+      return new Response(JSON.stringify({ sha: 'new-commit-sha-1234567' }), { status: 201 });
+    }
+    if (u.endsWith('/git/refs/heads/main') && init?.method === 'PATCH') {
+      patchedRef = JSON.parse(String(init.body || '{}'));
+      return new Response(JSON.stringify({ object: { sha: patchedRef.sha } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({}), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const unchangedVideo: VFileRef = {
+      path: 'albums/track.mp4',
+      name: 'track.mp4',
+      content: 'data:video/mp4;base64,AAAA',
+      isBinary: true,
+      size: 10800000,
+      lastModified: 100,
+      sha: 'existing-video-sha-999',
+    };
+    const bigText = 'x'.repeat(140 * 1024); // > 128 KB inline threshold
+    const bigTextFile: VFileRef = {
+      path: 'docs/large.json',
+      name: 'large.json',
+      content: bigText,
+      isBinary: false,
+      size: bigText.length,
+      lastModified: 200,
+    };
+    const smallFile: VFileRef = {
+      path: 'src/index.ts',
+      name: 'index.ts',
+      content: 'export const ok = true;',
+      isBinary: false,
+      size: 23,
+      lastModified: 200,
+    };
+
+    const client = new GitHubApiClient('valid-token');
+    const commitSha = await client.commitAndPushFiles(
+      'owner',
+      'repo',
+      'main',
+      'Fast commit',
+      {
+        'albums/track.mp4': unchangedVideo,
+        'docs/large.json': bigTextFile,
+        'src/index.ts': smallFile,
+      },
+      true,
+      [],
+      undefined,
+      false,
+      { existingBaseFiles: { 'albums/track.mp4': unchangedVideo } }
+    );
+
+    assert.equal(commitSha, 'new-commit-sha-1234567');
+    // Unchanged 10.8MB video was NOT re-uploaded; only bigTextFile was offloaded to /git/blobs
+    assert.equal(blobUploads.length, 1);
+    assert.equal(blobUploads[0].encoding, 'utf-8');
+    assert.equal(blobUploads[0].size, 140 * 1024);
+
+    const videoTreeEntry = postedTree.tree.find((t: any) => t.path === 'albums/track.mp4');
+    const bigTreeEntry = postedTree.tree.find((t: any) => t.path === 'docs/large.json');
+    const smallTreeEntry = postedTree.tree.find((t: any) => t.path === 'src/index.ts');
+    assert.equal(videoTreeEntry.sha, 'existing-video-sha-999');
+    assert.equal(bigTreeEntry.sha, 'uploaded-sha-1');
+    assert.equal(smallTreeEntry.content, 'export const ok = true;');
+    assert.equal(patchedRef.sha, 'new-commit-sha-1234567');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('GitHubApiClient.fetchRepoTree decodes UTF-8 cleanly and reuses blob cache on repeat SHA', async () => {
+  const originalFetch = globalThis.fetch;
+  let blobFetchCount = 0;
+
+  const utf8Sample = 'console.log("🎵 Café 日本語");';
+  const utf8Bytes = new TextEncoder().encode(utf8Sample);
+  let binStr = '';
+  for (const b of utf8Bytes) binStr += String.fromCharCode(b);
+  const utf8Base64 = btoa(binStr);
+
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    const u = String(url);
+    if (u.includes('/git/trees/')) {
+      return new Response(
+        JSON.stringify({
+          tree: [
+            { path: 'greet.js', type: 'blob', sha: 'unique-utf8-sha-v1', mode: '100644', size: utf8Bytes.length },
+          ],
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes('/git/blobs/unique-utf8-sha-v1')) {
+      blobFetchCount++;
+      return new Response(
+        JSON.stringify({ encoding: 'base64', content: utf8Base64, size: utf8Bytes.length }),
+        { status: 200 }
+      );
+    }
+    return new Response(JSON.stringify({}), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const client = new GitHubApiClient('valid-token');
+    const first = await client.fetchRepoTree('owner', 'repo', 'main');
+    assert.equal(first['greet.js'].content, utf8Sample);
+    assert.equal(first['greet.js'].isBinary, false);
+    assert.equal(blobFetchCount, 1);
+
+    // Second tree fetch with same SHA serves directly from in-memory blobCache (0 additional blob fetches)
+    const second = await client.fetchRepoTree('owner', 'repo', 'dev');
+    assert.equal(second['greet.js'].content, utf8Sample);
+    assert.equal(blobFetchCount, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 
