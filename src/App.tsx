@@ -21,10 +21,14 @@ import {
   PullRequest,
   GitHubUser,
   GitHubRepo,
+  GitHubIssue,
+  GitHubComment,
   computeWorkingTreeChanges,
   createCommit,
   GitHubApiClient,
   RepoLoadProgress,
+  sanitizeGitHubToken,
+  isGitHubAuthError,
 } from './utils/gitService';
 import { STARTER_TEMPLATES } from './utils/starterTemplates';
 import { SupportedLanguage, TRANSLATIONS } from './utils/i18n';
@@ -209,9 +213,14 @@ export default function App() {
   ]);
   const [commits, setCommits] = useState<GitCommit[]>([]);
   const [pullRequests, setPullRequests] = useState<PullRequest[]>([]);
+  const [issues, setIssues] = useState<GitHubIssue[]>([]);
+  const [commitCommentsMap, setCommitCommentsMap] = useState<Record<string, GitHubComment[]>>({});
   const [softResetTarget, setSoftResetTarget] = useState<GitCommit | null>(null);
   const [oauthConfigured, setOauthConfigured] = useState(false);
   const [callbackUrl, setCallbackUrl] = useState('');
+  const [authSessionExpired, setAuthSessionExpired] = useState(false);
+  const [authRecoveryModalOpen, setAuthRecoveryModalOpen] = useState(false);
+  const [pendingCommitMessageAfterReauth, setPendingCommitMessageAfterReauth] = useState<string | null>(null);
 
   // Live Collaboration & Presence State
   const [isCollabModalOpen, setIsCollabModalOpen] = useState(false);
@@ -539,32 +548,134 @@ export default function App() {
     }
   };
 
-  // Real Token Connect (uses real GitHub API)
-  const handleConnectToken = async (token: string) => {
+  const handleGitHubAuthExpired = useCallback(
+    (reasonMessage?: string, pendingCommitMessage?: string) => {
+      localStorage.removeItem('zipstudio_github_token');
+      setAuthSessionExpired(true);
+      if (pendingCommitMessage) {
+        setPendingCommitMessageAfterReauth(pendingCommitMessage);
+      }
+      setAuthRecoveryModalOpen(true);
+      addGitLog(
+        `GitHub credentials expired or rejected (${reasonMessage || 'Bad credentials'}). Local workspace edits were safely preserved — reconnect with a fresh token.`
+      );
+    },
+    [addGitLog]
+  );
+
+  // Real Token Connect (uses real GitHub API, preserves unsaved local edits when reconnecting)
+  const handleConnectToken = async (
+    rawToken: string,
+    options?: { preserveWorkspace?: boolean }
+  ) => {
+    const cleanToken = sanitizeGitHubToken(rawToken);
+    if (!cleanToken) {
+      throw new Error('GitHub token cannot be empty. Paste your Personal Access Token (PAT) without extra spaces.');
+    }
+
     addGitLog('Validating GitHub credentials with https://api.github.com/user...');
-    const client = new GitHubApiClient(token);
+    const client = new GitHubApiClient(cleanToken);
     const user = await client.getAuthenticatedUser();
 
-    setGithubToken(token);
+    setGithubToken(cleanToken);
     setGithubUser(user);
     setIsAuthenticated(true);
-    localStorage.setItem('zipstudio_github_token', token);
-    addGitLog(`Successfully connected to real GitHub account: @${user.login} (${user.name})`);
+    setAuthSessionExpired(false);
+    localStorage.setItem('zipstudio_github_token', cleanToken);
+    addGitLog(
+      `Successfully connected to real GitHub account: @${user.login} (${user.name})${
+        user.scopes?.length ? ` [scopes: ${user.scopes.join(', ')}]` : ''
+      }`
+    );
+
+    const hasUnsavedLocalWork =
+      options?.preserveWorkspace ||
+      diffs.length > 0 ||
+      Boolean(softResetTarget) ||
+      isCleanZipImport;
 
     // Fetch real repositories from user's GitHub
     try {
       const userRepos = await client.getUserRepos();
       setRepos(userRepos);
       if (userRepos.length > 0) {
-        setSelectedRepo(userRepos[0]);
-        setActiveBranch(userRepos[0].defaultBranch);
-        addGitLog(`Loaded ${userRepos.length} repositories. Selected: ${userRepos[0].fullName}`);
+        const matchedExistingRepo = selectedRepo
+          ? userRepos.find((r) => r.fullName === selectedRepo.fullName)
+          : undefined;
+        const targetRepo = matchedExistingRepo || userRepos[0];
+        const targetBranch = matchedExistingRepo ? activeBranch : targetRepo.defaultBranch;
 
-        // Automatically load remote repo tree files
-        await loadRemoteRepoTree(client, userRepos[0], userRepos[0].defaultBranch);
+        setSelectedRepo(targetRepo);
+        setActiveBranch(targetBranch);
+        addGitLog(`Loaded ${userRepos.length} repositories. Selected: ${targetRepo.fullName}`);
+
+        if (hasUnsavedLocalWork && matchedExistingRepo) {
+          addGitLog(
+            `Preserved ${diffs.length || Object.keys(files).length} workspace file(s) during reconnection to ${targetRepo.fullName}@${targetBranch}.`
+          );
+          const [owner, repoName] = targetRepo.fullName.split('/');
+          await Promise.all([
+            client
+              .getBranches(owner, repoName)
+              .then((branchList) => {
+                if (branchList.length > 0) {
+                  setBranches(
+                    branchList.map((b) => ({
+                      name: b,
+                      isCurrent: b === targetBranch,
+                      isDefault: b === targetRepo.defaultBranch,
+                      commitSha: 'HEAD',
+                    }))
+                  );
+                }
+              })
+              .catch(() => {}),
+            client
+              .getPullRequests(owner, repoName)
+              .then((prs) => {
+                setPullRequests(
+                  prs.map((p) => ({
+                    id: p.id,
+                    number: p.number,
+                    title: p.title,
+                    description: p.body || '',
+                    headBranch: p.head?.ref || '',
+                    baseBranch: p.base?.ref || '',
+                    state: p.state as any,
+                    author: {
+                      login: p.user?.login || '',
+                      avatarUrl: p.user?.avatar_url || '',
+                    },
+                    createdAt: new Date(p.created_at).getTime(),
+                    updatedAt: p.updated_at ? new Date(p.updated_at).getTime() : undefined,
+                    htmlUrl: p.html_url,
+                    commentsCount: typeof p.comments === 'number' ? p.comments : 0,
+                    reviews: [],
+                    diffs: [],
+                  }))
+                );
+              })
+              .catch(() => {}),
+            client
+              .getIssues(owner, repoName, 'all')
+              .then((repoIssues) => setIssues(repoIssues))
+              .catch(() => {}),
+            client
+              .getRepoCommits(owner, repoName, targetBranch, 400)
+              .then((repoCommits) => setCommits(repoCommits))
+              .catch(() => {}),
+          ]);
+        } else {
+          // Automatically load remote repo tree files
+          await loadRemoteRepoTree(client, targetRepo, targetBranch);
+        }
       }
     } catch (e: any) {
-      addGitLog(`Notice fetching user repos: ${e.message}`);
+      if (isGitHubAuthError(e)) {
+        handleGitHubAuthExpired(e.message);
+      } else {
+        addGitLog(`Notice fetching user repos: ${e.message}`);
+      }
     }
   };
 
@@ -656,7 +767,10 @@ export default function App() {
         );
       }
 
-      const prs = await client.getPullRequests(owner, repoName, controller.signal);
+      const [prs, repoIssues] = await Promise.all([
+        client.getPullRequests(owner, repoName, controller.signal),
+        client.getIssues(owner, repoName, 'all', controller.signal).catch(() => []),
+      ]);
       if (isStale()) return;
 
       setPullRequests(
@@ -673,10 +787,15 @@ export default function App() {
             avatarUrl: p.user?.avatar_url || '',
           },
           createdAt: new Date(p.created_at).getTime(),
+          updatedAt: p.updated_at ? new Date(p.updated_at).getTime() : undefined,
+          htmlUrl: p.html_url,
+          commentsCount: typeof p.comments === 'number' ? p.comments : 0,
           reviews: [],
           diffs: [],
         }))
       );
+      setIssues(repoIssues);
+      setCommitCommentsMap({});
 
       // Fetch repository commit history
       try {
@@ -699,6 +818,9 @@ export default function App() {
         return;
       }
       addGitLog(`Failed loading repository tree: ${err.message}`);
+      if (isGitHubAuthError(err)) {
+        handleGitHubAuthExpired(err.message);
+      }
     } finally {
       if (repoLoadRequestIdRef.current === requestId) {
         repoLoadAbortRef.current = null;
@@ -719,10 +841,13 @@ export default function App() {
   const handleDisconnect = () => {
     cancelActiveRepoLoad('Cancelled repository loading on GitHub disconnect.');
     setIsAuthenticated(false);
+    setAuthSessionExpired(false);
     setGithubToken(null);
     setGithubUser(null);
     setRepos([]);
     setSelectedRepo(null);
+    setIssues([]);
+    setCommitCommentsMap({});
     localStorage.removeItem('zipstudio_github_token');
     addGitLog('Disconnected from GitHub account.');
   };
@@ -866,8 +991,9 @@ export default function App() {
   };
 
   // Commit and Push changes
-  const handleCommitAndPush = async (message: string) => {
-    if (!githubToken || !selectedRepo) {
+  const handleCommitAndPush = async (message: string, tokenOverride?: string) => {
+    const effectiveToken = tokenOverride ?? githubToken;
+    if (!effectiveToken || !selectedRepo) {
       // Offline local commit
       const commit = createCommit(
         message,
@@ -887,7 +1013,7 @@ export default function App() {
     try {
       addGitLog(`Creating commit on GitHub (${selectedRepo.fullName}@${activeBranch})...`);
       const [owner, repoName] = selectedRepo.fullName.split('/');
-      const client = new GitHubApiClient(githubToken);
+      const client = new GitHubApiClient(effectiveToken);
 
       // Only upload and include files that actually changed (or all files if clean import or soft reset squash)
       let filesToCommit: Record<string, VFile> = {};
@@ -955,6 +1081,8 @@ export default function App() {
       setBaseFiles({ ...files });
       setIsCleanZipImport(false);
       setSoftResetTarget(null);
+      setAuthSessionExpired(false);
+      setPendingCommitMessageAfterReauth(null);
       addGitLog(
         `Successfully pushed commit [${commit.shortId}] to https://github.com/${selectedRepo.fullName}/commit/${commitSha}${
           isForce ? ' (squashed rewound commits)' : ''
@@ -967,7 +1095,12 @@ export default function App() {
       );
     } catch (err: any) {
       addGitLog(`Commit error: ${err.message}`);
-      triggerAlert('Commit Failed', `Failed to commit & push to GitHub: ${err.message}`, 'error');
+      if (isGitHubAuthError(err)) {
+        handleGitHubAuthExpired(err.message, message);
+      } else {
+        triggerAlert('Commit Failed', `Failed to commit & push to GitHub: ${err.message}`, 'error');
+      }
+      throw err;
     }
   };
 
@@ -998,6 +1131,9 @@ export default function App() {
               avatarUrl: newPr.user?.avatar_url || githubUser?.avatarUrl,
             },
             createdAt: Date.now(),
+            updatedAt: Date.now(),
+            htmlUrl: newPr.html_url,
+            commentsCount: 0,
             reviews: [],
             diffs: [],
           },
@@ -1007,6 +1143,10 @@ export default function App() {
         return;
       } catch (err: any) {
         addGitLog(`PR creation notice: ${err.message}`);
+        if (isGitHubAuthError(err)) {
+          handleGitHubAuthExpired(err.message);
+          throw err;
+        }
       }
     }
 
@@ -1023,6 +1163,8 @@ export default function App() {
         avatarUrl: githubUser?.avatarUrl || '',
       },
       createdAt: Date.now(),
+      updatedAt: Date.now(),
+      commentsCount: 0,
       reviews: [],
       diffs,
     };
@@ -1048,31 +1190,377 @@ export default function App() {
         }
       } catch (err: any) {
         addGitLog(`PR review notice: ${err.message}`);
+        if (isGitHubAuthError(err)) {
+          handleGitHubAuthExpired(err.message);
+          throw err;
+        }
       }
     }
 
     setPullRequests((prev) =>
       prev.map((pr) => {
         if (pr.id === prId) {
+          const newReview = {
+            id: Math.random().toString(),
+            author: githubUser?.login || 'reviewer',
+            avatarUrl: githubUser?.avatarUrl,
+            state,
+            body,
+            submittedAt: Date.now(),
+          };
+          const newComment: GitHubComment = {
+            id: `review-${Date.now()}`,
+            body,
+            author: {
+              login: githubUser?.login || 'reviewer',
+              avatarUrl: githubUser?.avatarUrl,
+            },
+            createdAt: Date.now(),
+            kind: 'pr_review',
+            reviewState: state,
+          };
           return {
             ...pr,
-            reviews: [
-              ...pr.reviews,
-              {
-                id: Math.random().toString(),
-                author: githubUser?.login || 'reviewer',
-                avatarUrl: githubUser?.avatarUrl,
-                state,
-                body,
-                submittedAt: Date.now(),
-              },
-            ],
+            reviews: [...pr.reviews, newReview],
+            comments: pr.comments ? [...pr.comments, newComment] : [newComment],
           };
         }
         return pr;
       })
     );
     addGitLog(`Submitted ${state} review on PR #${prId}: "${body}"`);
+  };
+
+  // Refresh GitHub Issues
+  const handleRefreshIssues = async () => {
+    if (!githubToken || !selectedRepo || selectedRepo.htmlUrl === '#') return;
+    try {
+      const [owner, repoName] = selectedRepo.fullName.split('/');
+      const client = new GitHubApiClient(githubToken);
+      addGitLog(`Refreshing issues for ${selectedRepo.fullName}...`);
+      const repoIssues = await client.getIssues(owner, repoName, 'all');
+      setIssues(repoIssues);
+      addGitLog(`Refreshed ${repoIssues.length} issues for ${selectedRepo.fullName}.`);
+    } catch (err: any) {
+      addGitLog(`Issues refresh notice: ${err.message}`);
+      if (isGitHubAuthError(err)) {
+        handleGitHubAuthExpired(err.message);
+      }
+    }
+  };
+
+  // Create GitHub Issue (with offline local fallback)
+  const handleCreateIssue = async (title: string, body: string, labels: string[] = []): Promise<GitHubIssue> => {
+    if (githubToken && selectedRepo && selectedRepo.htmlUrl !== '#') {
+      try {
+        addGitLog(`Creating issue "${title}" on GitHub (${selectedRepo.fullName})...`);
+        const [owner, repoName] = selectedRepo.fullName.split('/');
+        const client = new GitHubApiClient(githubToken);
+        const created = await client.createIssue(owner, repoName, title, body, labels);
+        setIssues((prev) => [created, ...prev.filter((item) => item.id !== created.id && item.number !== created.number)]);
+        addGitLog(`Created GitHub issue #${created.number}: "${created.title}"`);
+        return created;
+      } catch (err: any) {
+        addGitLog(`Create issue error: ${err.message}`);
+        if (isGitHubAuthError(err)) {
+          handleGitHubAuthExpired(err.message);
+        } else {
+          triggerAlert('Create Issue Failed', `Failed to create GitHub issue: ${err.message}`, 'error');
+        }
+        throw err;
+      }
+    }
+
+    const nextNum = issues.reduce((max, item) => Math.max(max, item.number), 0) + 1;
+    const localIssue: GitHubIssue = {
+      id: Date.now(),
+      number: nextNum,
+      title,
+      body,
+      state: 'open',
+      author: {
+        login: githubUser?.login || 'developer',
+        avatarUrl: githubUser?.avatarUrl,
+      },
+      labels: labels.map((name, idx) => ({
+        id: `${Date.now()}-${idx}`,
+        name,
+        color: name.toLowerCase().includes('bug') ? 'ba1a1a' : name.toLowerCase().includes('doc') ? '0b57d0' : '0a6640',
+      })),
+      commentsCount: 0,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      comments: [],
+    };
+    setIssues((prev) => [localIssue, ...prev]);
+    addGitLog(`Created local workspace issue #${localIssue.number}: "${localIssue.title}"`);
+    return localIssue;
+  };
+
+  // Close / Reopen GitHub Issue
+  const handleToggleIssueState = async (issueNumber: number, nextState: 'open' | 'closed') => {
+    if (githubToken && selectedRepo && selectedRepo.htmlUrl !== '#') {
+      try {
+        const [owner, repoName] = selectedRepo.fullName.split('/');
+        const client = new GitHubApiClient(githubToken);
+        const updated = await client.updateIssueState(owner, repoName, issueNumber, nextState);
+        setIssues((prev) =>
+          prev.map((item) =>
+            item.number === issueNumber
+              ? { ...updated, comments: item.comments }
+              : item
+          )
+        );
+        addGitLog(`Updated GitHub issue #${issueNumber} state to "${nextState}".`);
+        return;
+      } catch (err: any) {
+        addGitLog(`Issue state update error: ${err.message}`);
+        if (isGitHubAuthError(err)) {
+          handleGitHubAuthExpired(err.message);
+        } else {
+          triggerAlert('Update Issue Failed', `Failed to update issue #${issueNumber}: ${err.message}`, 'error');
+        }
+        throw err;
+      }
+    }
+
+    setIssues((prev) =>
+      prev.map((item) =>
+        item.number === issueNumber
+          ? { ...item, state: nextState, updatedAt: Date.now() }
+          : item
+      )
+    );
+    addGitLog(`Updated local issue #${issueNumber} state to "${nextState}".`);
+  };
+
+  // Read Comments: Issues
+  const handleFetchIssueComments = async (issueNumber: number): Promise<GitHubComment[]> => {
+    const existing = issues.find((i) => i.number === issueNumber);
+    if (!githubToken || !selectedRepo || selectedRepo.htmlUrl === '#') {
+      return existing?.comments || [];
+    }
+    try {
+      const [owner, repoName] = selectedRepo.fullName.split('/');
+      const client = new GitHubApiClient(githubToken);
+      const list = await client.getIssueComments(owner, repoName, issueNumber);
+      setIssues((prev) =>
+        prev.map((item) =>
+          item.number === issueNumber
+            ? { ...item, comments: list, commentsCount: list.length }
+            : item
+        )
+      );
+      return list;
+    } catch (err: any) {
+      addGitLog(`Read issue comments error (#${issueNumber}): ${err.message}`);
+      if (isGitHubAuthError(err)) {
+        handleGitHubAuthExpired(err.message);
+      }
+      throw err;
+    }
+  };
+
+  const handlePostIssueComment = async (issueNumber: number, body: string): Promise<GitHubComment> => {
+    if (githubToken && selectedRepo && selectedRepo.htmlUrl !== '#') {
+      try {
+        const [owner, repoName] = selectedRepo.fullName.split('/');
+        const client = new GitHubApiClient(githubToken);
+        const created = await client.createIssueComment(owner, repoName, issueNumber, body);
+        setIssues((prev) =>
+          prev.map((item) =>
+            item.number === issueNumber
+              ? {
+                  ...item,
+                  comments: [...(item.comments || []), created],
+                  commentsCount: (item.comments?.length ?? item.commentsCount) + 1,
+                }
+              : item
+          )
+        );
+        addGitLog(`Posted comment on issue #${issueNumber}.`);
+        return created;
+      } catch (err: any) {
+        addGitLog(`Post issue comment error (#${issueNumber}): ${err.message}`);
+        if (isGitHubAuthError(err)) {
+          handleGitHubAuthExpired(err.message);
+        }
+        throw err;
+      }
+    }
+
+    const localComment: GitHubComment = {
+      id: Date.now(),
+      body,
+      author: {
+        login: githubUser?.login || 'developer',
+        avatarUrl: githubUser?.avatarUrl,
+      },
+      createdAt: Date.now(),
+      kind: 'issue_comment',
+    };
+    setIssues((prev) =>
+      prev.map((item) =>
+        item.number === issueNumber
+          ? {
+              ...item,
+              comments: [...(item.comments || []), localComment],
+              commentsCount: (item.comments?.length ?? item.commentsCount) + 1,
+            }
+          : item
+      )
+    );
+    return localComment;
+  };
+
+  // Read Comments: Pull Requests (conversation comments + inline review comments + formal reviews)
+  const handleFetchPRComments = async (prNumber: number): Promise<GitHubComment[]> => {
+    const existing = pullRequests.find((p) => p.number === prNumber);
+    if (!githubToken || !selectedRepo || selectedRepo.htmlUrl === '#') {
+      return existing?.comments || [];
+    }
+    try {
+      const [owner, repoName] = selectedRepo.fullName.split('/');
+      const client = new GitHubApiClient(githubToken);
+      const [issueComments, reviewComments, reviews] = await Promise.all([
+        client.getIssueComments(owner, repoName, prNumber),
+        client.getPullRequestReviewComments(owner, repoName, prNumber).catch(() => []),
+        client.getPullRequestReviews(owner, repoName, prNumber).catch(() => []),
+      ]);
+
+      const merged = [...issueComments, ...reviewComments, ...reviews].sort(
+        (a, b) => a.createdAt - b.createdAt
+      );
+
+      setPullRequests((prev) =>
+        prev.map((pr) =>
+          pr.number === prNumber
+            ? {
+                ...pr,
+                comments: merged,
+                commentsCount: issueComments.length + reviewComments.length,
+              }
+            : pr
+        )
+      );
+      return merged;
+    } catch (err: any) {
+      addGitLog(`Read PR comments error (#${prNumber}): ${err.message}`);
+      if (isGitHubAuthError(err)) {
+        handleGitHubAuthExpired(err.message);
+      }
+      throw err;
+    }
+  };
+
+  const handlePostPRComment = async (prNumber: number, body: string): Promise<GitHubComment> => {
+    if (githubToken && selectedRepo && selectedRepo.htmlUrl !== '#') {
+      try {
+        const [owner, repoName] = selectedRepo.fullName.split('/');
+        const client = new GitHubApiClient(githubToken);
+        const created = await client.createIssueComment(owner, repoName, prNumber, body);
+        setPullRequests((prev) =>
+          prev.map((pr) =>
+            pr.number === prNumber
+              ? {
+                  ...pr,
+                  comments: [...(pr.comments || []), created],
+                  commentsCount: (pr.commentsCount ?? 0) + 1,
+                }
+              : pr
+          )
+        );
+        addGitLog(`Posted comment on PR #${prNumber}.`);
+        return created;
+      } catch (err: any) {
+        addGitLog(`Post PR comment error (#${prNumber}): ${err.message}`);
+        if (isGitHubAuthError(err)) {
+          handleGitHubAuthExpired(err.message);
+        }
+        throw err;
+      }
+    }
+
+    const localComment: GitHubComment = {
+      id: Date.now(),
+      body,
+      author: {
+        login: githubUser?.login || 'developer',
+        avatarUrl: githubUser?.avatarUrl,
+      },
+      createdAt: Date.now(),
+      kind: 'issue_comment',
+    };
+    setPullRequests((prev) =>
+      prev.map((pr) =>
+        pr.number === prNumber
+          ? {
+              ...pr,
+              comments: [...(pr.comments || []), localComment],
+              commentsCount: (pr.commentsCount ?? 0) + 1,
+            }
+          : pr
+      )
+    );
+    return localComment;
+  };
+
+  // Read Comments: Commits
+  const handleFetchCommitComments = async (commitSha: string): Promise<GitHubComment[]> => {
+    if (!githubToken || !selectedRepo || selectedRepo.htmlUrl === '#') {
+      return commitCommentsMap[commitSha] || [];
+    }
+    try {
+      const [owner, repoName] = selectedRepo.fullName.split('/');
+      const client = new GitHubApiClient(githubToken);
+      const list = await client.getCommitComments(owner, repoName, commitSha);
+      setCommitCommentsMap((prev) => ({ ...prev, [commitSha]: list }));
+      return list;
+    } catch (err: any) {
+      addGitLog(`Read commit comments error (${commitSha.substring(0, 7)}): ${err.message}`);
+      if (isGitHubAuthError(err)) {
+        handleGitHubAuthExpired(err.message);
+      }
+      throw err;
+    }
+  };
+
+  const handlePostCommitComment = async (commitSha: string, body: string): Promise<GitHubComment> => {
+    if (githubToken && selectedRepo && selectedRepo.htmlUrl !== '#') {
+      try {
+        const [owner, repoName] = selectedRepo.fullName.split('/');
+        const client = new GitHubApiClient(githubToken);
+        const created = await client.createCommitComment(owner, repoName, commitSha, body);
+        setCommitCommentsMap((prev) => ({
+          ...prev,
+          [commitSha]: [...(prev[commitSha] || []), created],
+        }));
+        addGitLog(`Posted comment on commit ${commitSha.substring(0, 7)}.`);
+        return created;
+      } catch (err: any) {
+        addGitLog(`Post commit comment error (${commitSha.substring(0, 7)}): ${err.message}`);
+        if (isGitHubAuthError(err)) {
+          handleGitHubAuthExpired(err.message);
+        }
+        throw err;
+      }
+    }
+
+    const localComment: GitHubComment = {
+      id: Date.now(),
+      body,
+      author: {
+        login: githubUser?.login || 'developer',
+        avatarUrl: githubUser?.avatarUrl,
+      },
+      createdAt: Date.now(),
+      kind: 'commit_comment',
+    };
+    setCommitCommentsMap((prev) => ({
+      ...prev,
+      [commitSha]: [...(prev[commitSha] || []), localComment],
+    }));
+    return localComment;
   };
 
   // Execute Git Reset (--soft, --mixed, --hard) with optional remote force-push
@@ -1870,41 +2358,54 @@ export default function App() {
           </div>
 
           <div className={`flex-1 w-full h-full overflow-hidden flex flex-col ${mobileTab === 'git' ? '' : 'hidden'}`}>
-            <GitHubPanel
-              isAuthenticated={isAuthenticated}
-              user={githubUser}
-              repos={repos}
-              selectedRepo={selectedRepo}
-              branches={branches}
-              activeBranch={activeBranch}
-              diffs={diffs}
-              commits={commits}
-              pullRequests={pullRequests}
-              oauthConfigured={oauthConfigured}
-              callbackUrl={callbackUrl}
-              t={t}
-              isCleanZipImport={isCleanZipImport}
-              isLoadingRepo={isLoadingRepo}
-              repoLoadProgress={repoLoadProgress}
-              onConnectOAuth={handleConnectOAuth}
-              onConnectToken={handleConnectToken}
-              onDisconnect={handleDisconnect}
-              onSelectRepo={handleSelectRepo}
-              onLoadRepoFiles={handleLoadRepoFilesExplicit}
-              onCancelRepoLoad={() => cancelActiveRepoLoad('Cancelled repository asset download.')}
-              onCreateRepo={handleCreateRepo}
-              onSwitchBranch={handleSwitchBranch}
-              onCreateBranch={handleCreateBranch}
-              onCommitAndPush={handleCommitAndPush}
-              onRefreshCommits={handleRefreshCommits}
-              onCreatePullRequest={handleCreatePullRequest}
-              onSubmitPRReview={handleSubmitPRReview}
-              onGitReset={handleGitReset}
-              softResetTarget={softResetTarget}
-              onClearSoftReset={() => setSoftResetTarget(null)}
-              onOpenFileDiff={handleOpenDiffFile}
-              onRevertFile={handleRevertFile}
-            />
+              <GitHubPanel
+                isAuthenticated={isAuthenticated}
+                authSessionExpired={authSessionExpired}
+                user={githubUser}
+                repos={repos}
+                selectedRepo={selectedRepo}
+                branches={branches}
+                activeBranch={activeBranch}
+                diffs={diffs}
+                commits={commits}
+                pullRequests={pullRequests}
+                issues={issues}
+                commitCommentsMap={commitCommentsMap}
+                oauthConfigured={oauthConfigured}
+                callbackUrl={callbackUrl}
+                t={t}
+                isCleanZipImport={isCleanZipImport}
+                isLoadingRepo={isLoadingRepo}
+                repoLoadProgress={repoLoadProgress}
+                onConnectOAuth={handleConnectOAuth}
+                onConnectToken={(token) => handleConnectToken(token)}
+                onOpenAuthRecovery={() => setAuthRecoveryModalOpen(true)}
+                onDisconnect={handleDisconnect}
+                onSelectRepo={handleSelectRepo}
+                onLoadRepoFiles={handleLoadRepoFilesExplicit}
+                onCancelRepoLoad={() => cancelActiveRepoLoad('Cancelled repository asset download.')}
+                onCreateRepo={handleCreateRepo}
+                onSwitchBranch={handleSwitchBranch}
+                onCreateBranch={handleCreateBranch}
+                onCommitAndPush={handleCommitAndPush}
+                onRefreshCommits={handleRefreshCommits}
+                onCreatePullRequest={handleCreatePullRequest}
+                onSubmitPRReview={handleSubmitPRReview}
+                onRefreshIssues={handleRefreshIssues}
+                onCreateIssue={handleCreateIssue}
+                onToggleIssueState={handleToggleIssueState}
+                onFetchIssueComments={handleFetchIssueComments}
+                onPostIssueComment={handlePostIssueComment}
+                onFetchPRComments={handleFetchPRComments}
+                onPostPRComment={handlePostPRComment}
+                onFetchCommitComments={handleFetchCommitComments}
+                onPostCommitComment={handlePostCommitComment}
+                onGitReset={handleGitReset}
+                softResetTarget={softResetTarget}
+                onClearSoftReset={() => setSoftResetTarget(null)}
+                onOpenFileDiff={handleOpenDiffFile}
+                onRevertFile={handleRevertFile}
+              />
           </div>
 
           <div className={`flex-1 w-full h-full overflow-hidden flex flex-col ${mobileTab === 'terminal' ? '' : 'hidden'}`}>
@@ -1998,6 +2499,28 @@ export default function App() {
 
         {sessionRecoveryModal}
         {inUiAlertModal}
+
+        <AnimatedTokenRecoveryModal
+          isOpen={authRecoveryModalOpen}
+          pendingCommitMessage={pendingCommitMessageAfterReauth}
+          onClose={() => {
+            setAuthRecoveryModalOpen(false);
+            setPendingCommitMessageAfterReauth(null);
+          }}
+          onReconnect={async (newToken, retryPendingCommit) => {
+            const clean = sanitizeGitHubToken(newToken);
+            await handleConnectToken(clean, { preserveWorkspace: true });
+            setAuthRecoveryModalOpen(false);
+            if (retryPendingCommit && pendingCommitMessageAfterReauth) {
+              const msgToPush = pendingCommitMessageAfterReauth;
+              setPendingCommitMessageAfterReauth(null);
+              await handleCommitAndPush(msgToPush, clean);
+            } else {
+              setPendingCommitMessageAfterReauth(null);
+            }
+          }}
+          t={t}
+        />
 
         {/* Live Real-Time Collaboration Modal */}
         <CollabModal
@@ -2267,6 +2790,7 @@ export default function App() {
             {activePanel === 'git' && (
               <GitHubPanel
                 isAuthenticated={isAuthenticated}
+                authSessionExpired={authSessionExpired}
                 user={githubUser}
                 repos={repos}
                 selectedRepo={selectedRepo}
@@ -2275,6 +2799,8 @@ export default function App() {
                 diffs={diffs}
                 commits={commits}
                 pullRequests={pullRequests}
+                issues={issues}
+                commitCommentsMap={commitCommentsMap}
                 oauthConfigured={oauthConfigured}
                 callbackUrl={callbackUrl}
                 t={t}
@@ -2282,7 +2808,8 @@ export default function App() {
                 isLoadingRepo={isLoadingRepo}
                 repoLoadProgress={repoLoadProgress}
                 onConnectOAuth={handleConnectOAuth}
-                onConnectToken={handleConnectToken}
+                onConnectToken={(token) => handleConnectToken(token)}
+                onOpenAuthRecovery={() => setAuthRecoveryModalOpen(true)}
                 onDisconnect={handleDisconnect}
                 onSelectRepo={handleSelectRepo}
                 onLoadRepoFiles={handleLoadRepoFilesExplicit}
@@ -2294,6 +2821,15 @@ export default function App() {
                 onRefreshCommits={handleRefreshCommits}
                 onCreatePullRequest={handleCreatePullRequest}
                 onSubmitPRReview={handleSubmitPRReview}
+                onRefreshIssues={handleRefreshIssues}
+                onCreateIssue={handleCreateIssue}
+                onToggleIssueState={handleToggleIssueState}
+                onFetchIssueComments={handleFetchIssueComments}
+                onPostIssueComment={handlePostIssueComment}
+                onFetchPRComments={handleFetchPRComments}
+                onPostPRComment={handlePostPRComment}
+                onFetchCommitComments={handleFetchCommitComments}
+                onPostCommitComment={handlePostCommitComment}
                 onGitReset={handleGitReset}
                 softResetTarget={softResetTarget}
                 onClearSoftReset={() => setSoftResetTarget(null)}
@@ -2430,6 +2966,28 @@ export default function App() {
 
       {sessionRecoveryModal}
       {inUiAlertModal}
+
+      <AnimatedTokenRecoveryModal
+        isOpen={authRecoveryModalOpen}
+        pendingCommitMessage={pendingCommitMessageAfterReauth}
+        onClose={() => {
+          setAuthRecoveryModalOpen(false);
+          setPendingCommitMessageAfterReauth(null);
+        }}
+        onReconnect={async (newToken, retryPendingCommit) => {
+          const clean = sanitizeGitHubToken(newToken);
+          await handleConnectToken(clean, { preserveWorkspace: true });
+          setAuthRecoveryModalOpen(false);
+          if (retryPendingCommit && pendingCommitMessageAfterReauth) {
+            const msgToPush = pendingCommitMessageAfterReauth;
+            setPendingCommitMessageAfterReauth(null);
+            await handleCommitAndPush(msgToPush, clean);
+          } else {
+            setPendingCommitMessageAfterReauth(null);
+          }
+        }}
+        t={t}
+      />
 
       {/* Live Real-Time Collaboration Modal */}
       <CollabModal
@@ -2628,6 +3186,169 @@ function AnimatedInUiAlertModal({
           </M3Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function AnimatedTokenRecoveryModal({
+  isOpen,
+  pendingCommitMessage,
+  onClose,
+  onReconnect,
+  t,
+}: {
+  isOpen: boolean;
+  pendingCommitMessage: string | null;
+  onClose: () => void;
+  onReconnect: (newToken: string, retryPendingCommit: boolean) => Promise<void>;
+  t: any;
+}) {
+  const [tokenInput, setTokenInput] = useState('');
+  const [retryCommit, setRetryCommit] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setErrorMsg('');
+      setRetryCommit(Boolean(pendingCommitMessage));
+    }
+  }, [isOpen, pendingCommitMessage]);
+
+  const { isRendered, backdropClass, dialogClass, triggerClose } = useDialogAnimation(
+    isOpen,
+    onClose
+  );
+
+  useEffect(() => {
+    if (!isRendered) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') triggerClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isRendered, triggerClose]);
+
+  if (!isRendered) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = sanitizeGitHubToken(tokenInput);
+    if (!cleaned) {
+      setErrorMsg('Please paste a valid GitHub Personal Access Token.');
+      return;
+    }
+    setIsSubmitting(true);
+    setErrorMsg('');
+    try {
+      await onReconnect(cleaned, retryCommit);
+      setTokenInput('');
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'GitHub rejected this token.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      onClick={triggerClose}
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 ${backdropClass}`}
+    >
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={handleSubmit}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] p-6 max-w-md w-full shadow-2xl space-y-3 ${dialogClass}`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] flex items-center justify-center shrink-0">
+              <M3Icon name="key_off" size={22} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                {t.reconnectGitHubTitle}
+              </h3>
+              <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                HTTP 401 • Bad credentials
+              </p>
+            </div>
+          </div>
+          <M3Button variant="text" size="sm" type="button" onClick={triggerClose}>
+            {t.close}
+          </M3Button>
+        </div>
+
+        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+          {t.reconnectGitHubDesc}
+        </p>
+
+        {pendingCommitMessage && (
+          <div className="p-2.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/70 space-y-1.5">
+            <div className="text-[11px] font-semibold text-[var(--md-sys-color-primary)] flex items-center gap-1.5">
+              <M3Icon name="commit" size={14} />
+              <span>Pending commit ready to retry:</span>
+            </div>
+            <div className="text-xs font-mono text-[var(--md-sys-color-on-surface)] truncate">
+              {pendingCommitMessage}
+            </div>
+            <label className="flex items-center gap-2 text-[11px] text-[var(--md-sys-color-on-surface)] cursor-pointer select-none pt-0.5">
+              <input
+                type="checkbox"
+                checked={retryCommit}
+                onChange={(e) => setRetryCommit(e.target.checked)}
+                className="accent-[var(--md-sys-color-primary)] cursor-pointer"
+              />
+              <span>Automatically retry commit & push after reconnecting</span>
+            </label>
+          </div>
+        )}
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+              {t.patLabel}
+            </label>
+            <a
+              href="https://github.com/settings/tokens"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] text-[var(--md-sys-color-primary)] hover:underline"
+            >
+              {t.generateTokenLink}
+            </a>
+          </div>
+          <input
+            type="password"
+            autoFocus
+            placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+            value={tokenInput}
+            onChange={(e) => setTokenInput(e.target.value)}
+            className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 py-2 text-xs font-mono text-[var(--md-sys-color-on-surface)] focus:outline-none focus:border-[var(--md-sys-color-primary)]"
+          />
+          {errorMsg && (
+            <div className="p-2 rounded-xl bg-[var(--md-sys-color-error-container)]/60 border border-[var(--md-sys-color-error)]/40 text-[11px] text-[var(--md-sys-color-on-error-container)]">
+              {errorMsg}
+            </div>
+          )}
+        </div>
+
+        <div className="flex gap-2 justify-end pt-1">
+          <M3Button variant="tonal" size="sm" type="button" onClick={triggerClose}>
+            {t.cancel}
+          </M3Button>
+          <M3Button
+            variant="filled"
+            size="sm"
+            type="submit"
+            icon="sync_lock"
+            loading={isSubmitting}
+            disabled={!tokenInput.trim()}
+          >
+            {pendingCommitMessage && retryCommit ? 'Reconnect & Push' : t.connectWithToken}
+          </M3Button>
+        </div>
+      </form>
     </div>
   );
 }

@@ -52,6 +52,48 @@ export interface FileDiff {
   deletions: number;
 }
 
+export interface GitHubComment {
+  id: number | string;
+  body: string;
+  author: {
+    login: string;
+    avatarUrl?: string;
+  };
+  authorAssociation?: string;
+  createdAt: number;
+  updatedAt?: number;
+  htmlUrl?: string;
+  kind?: 'issue_comment' | 'pr_review_comment' | 'pr_review' | 'commit_comment';
+  path?: string;
+  line?: number;
+  diffHunk?: string;
+  reviewState?: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED';
+}
+
+export interface GitHubLabel {
+  id: number | string;
+  name: string;
+  color: string;
+}
+
+export interface GitHubIssue {
+  id: number;
+  number: number;
+  title: string;
+  body: string;
+  state: 'open' | 'closed';
+  author: {
+    login: string;
+    avatarUrl?: string;
+  };
+  labels: GitHubLabel[];
+  commentsCount: number;
+  createdAt: number;
+  updatedAt?: number;
+  htmlUrl?: string;
+  comments?: GitHubComment[];
+}
+
 export interface PullRequestReview {
   id: string;
   author: string;
@@ -74,8 +116,12 @@ export interface PullRequest {
     avatarUrl: string;
   };
   createdAt: number;
+  updatedAt?: number;
+  htmlUrl?: string;
+  commentsCount?: number;
   reviews: PullRequestReview[];
   diffs: FileDiff[];
+  comments?: GitHubComment[];
 }
 
 export interface GitHubUser {
@@ -84,6 +130,7 @@ export interface GitHubUser {
   avatarUrl: string;
   htmlUrl: string;
   publicRepos: number;
+  scopes?: string[];
 }
 
 export interface GitHubRepo {
@@ -95,6 +142,52 @@ export interface GitHubRepo {
   private: boolean;
   htmlUrl: string;
   updatedAt: string;
+}
+
+export function sanitizeGitHubToken(raw: string): string {
+  if (!raw) return '';
+  let token = raw.trim();
+  if (
+    (token.startsWith('"') && token.endsWith('"')) ||
+    (token.startsWith("'") && token.endsWith("'")) ||
+    (token.startsWith('`') && token.endsWith('`'))
+  ) {
+    token = token.slice(1, -1).trim();
+  }
+  token = token.replace(/^Authorization:\s*/i, '').trim();
+  token = token.replace(/^(Bearer|token)\s+/i, '').trim();
+  token = token.replace(/[\s\r\n\u200B-\u200D\uFEFF]/g, '');
+  return token;
+}
+
+export class GitHubApiError extends Error {
+  status: number;
+  isAuthError: boolean;
+  isPermissionError: boolean;
+  rawMessage: string;
+  documentationUrl?: string;
+
+  constructor(status: number, message: string, rawMessage?: string, documentationUrl?: string) {
+    super(message);
+    this.name = 'GitHubApiError';
+    this.status = status;
+    this.isAuthError = status === 401;
+    this.isPermissionError = status === 403;
+    this.rawMessage = rawMessage || message;
+    this.documentationUrl = documentationUrl;
+  }
+}
+
+export function isGitHubAuthError(err: unknown): boolean {
+  if (!err) return false;
+  if (err instanceof GitHubApiError) return err.isAuthError;
+  const msg = String((err as any)?.message || err).toLowerCase();
+  return (
+    msg.includes('bad credentials') ||
+    msg.includes('401') ||
+    msg.includes('requires authentication') ||
+    msg.includes('token expired')
+  );
 }
 
 /**
@@ -330,9 +423,18 @@ export interface RepoLoadProgress {
  */
 export class GitHubApiClient {
   private token: string;
+  private lastScopes: string[] = [];
 
   constructor(token: string) {
-    this.token = token;
+    this.token = sanitizeGitHubToken(token);
+  }
+
+  getToken(): string {
+    return this.token;
+  }
+
+  getGrantedScopes(): string[] {
+    return this.lastScopes;
   }
 
   private throwIfAborted(signal?: AbortSignal | null) {
@@ -344,10 +446,19 @@ export class GitHubApiClient {
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     this.throwIfAborted(options.signal);
 
+    if (!this.token) {
+      throw new GitHubApiError(
+        401,
+        'Bad credentials — GitHub token is missing or empty. Please reconnect with a valid Personal Access Token (PAT) or OAuth sign-in.',
+        'Bad credentials'
+      );
+    }
+
     const res = await fetch(`https://api.github.com${endpoint}`, {
       ...options,
       headers: {
-        Accept: 'application/vnd.github.v3+json',
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
         Authorization: `Bearer ${this.token}`,
         'Content-Type': 'application/json',
         ...(options.headers || {}),
@@ -356,9 +467,45 @@ export class GitHubApiClient {
 
     this.throwIfAborted(options.signal);
 
+    const scopesHeader = res.headers?.get?.('x-oauth-scopes');
+    if (scopesHeader) {
+      this.lastScopes = scopesHeader
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+
     if (!res.ok) {
       const errorBody = await res.json().catch(() => ({}));
-      throw new Error(errorBody.message || `GitHub API error: ${res.status} ${res.statusText}`);
+      const rawMsg = errorBody?.message || `${res.status} ${res.statusText}`;
+
+      if (res.status === 401) {
+        throw new GitHubApiError(
+          401,
+          `${rawMsg}. Your GitHub token may have expired, been revoked, or been copied with extra characters. Reconnect with a fresh token below — your local files stay preserved.`,
+          rawMsg,
+          errorBody?.documentation_url
+        );
+      }
+      if (res.status === 403) {
+        throw new GitHubApiError(
+          403,
+          `${rawMsg}. Ensure your GitHub token includes the "repo" scope (classic PAT) or Contents & Issues Read/Write permissions (fine-grained PAT).`,
+          rawMsg,
+          errorBody?.documentation_url
+        );
+      }
+
+      throw new GitHubApiError(
+        res.status,
+        rawMsg || `GitHub API error: ${res.status} ${res.statusText}`,
+        rawMsg,
+        errorBody?.documentation_url
+      );
+    }
+
+    if (res.status === 204) {
+      return undefined as T;
     }
 
     return res.json();
@@ -372,6 +519,7 @@ export class GitHubApiClient {
       avatarUrl: data.avatar_url,
       htmlUrl: data.html_url,
       publicRepos: data.public_repos || 0,
+      scopes: this.lastScopes.length > 0 ? this.lastScopes : undefined,
     };
   }
 
@@ -838,5 +986,190 @@ export class GitHubApiClient {
       method: 'POST',
       body: JSON.stringify({ event, body }),
     });
+  }
+
+  // -------------------------------------------------------------
+  // GITHUB ISSUES & COMMENTS API
+  // -------------------------------------------------------------
+
+  private mapComment(item: any, kind: GitHubComment['kind'] = 'issue_comment'): GitHubComment {
+    return {
+      id: item.id,
+      body: item.body || '',
+      author: {
+        login: item.user?.login || 'github-user',
+        avatarUrl: item.user?.avatar_url,
+      },
+      authorAssociation: item.author_association,
+      createdAt: new Date(item.created_at || item.submitted_at || Date.now()).getTime(),
+      updatedAt: item.updated_at ? new Date(item.updated_at).getTime() : undefined,
+      htmlUrl: item.html_url,
+      kind,
+      path: item.path,
+      line: typeof item.line === 'number' ? item.line : typeof item.original_line === 'number' ? item.original_line : undefined,
+      diffHunk: item.diff_hunk,
+      reviewState: item.state,
+    };
+  }
+
+  private mapIssue(item: any): GitHubIssue {
+    return {
+      id: item.id,
+      number: item.number,
+      title: item.title || '',
+      body: item.body || '',
+      state: item.state === 'closed' ? 'closed' : 'open',
+      author: {
+        login: item.user?.login || 'github-user',
+        avatarUrl: item.user?.avatar_url,
+      },
+      labels: Array.isArray(item.labels)
+        ? item.labels.map((lbl: any) => ({
+            id: lbl.id || lbl.name,
+            name: lbl.name,
+            color: lbl.color || '0b57d0',
+          }))
+        : [],
+      commentsCount: typeof item.comments === 'number' ? item.comments : 0,
+      createdAt: new Date(item.created_at || Date.now()).getTime(),
+      updatedAt: item.updated_at ? new Date(item.updated_at).getTime() : undefined,
+      htmlUrl: item.html_url,
+    };
+  }
+
+  async getIssues(
+    owner: string,
+    repo: string,
+    state: 'open' | 'closed' | 'all' = 'all',
+    signal?: AbortSignal
+  ): Promise<GitHubIssue[]> {
+    const data: any[] = await this.request(
+      `/repos/${owner}/${repo}/issues?state=${state}&sort=updated&direction=desc&per_page=50`,
+      { signal }
+    );
+    if (!Array.isArray(data)) return [];
+    // GitHub's /issues endpoint returns PRs too (marked with `pull_request`); filter them out
+    return data.filter((item) => !item.pull_request).map((item) => this.mapIssue(item));
+  }
+
+  async createIssue(
+    owner: string,
+    repo: string,
+    title: string,
+    body: string,
+    labels: string[] = []
+  ): Promise<GitHubIssue> {
+    const payload: Record<string, any> = { title, body };
+    if (labels.length > 0) payload.labels = labels;
+    const data: any = await this.request(`/repos/${owner}/${repo}/issues`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return this.mapIssue(data);
+  }
+
+  async updateIssueState(
+    owner: string,
+    repo: string,
+    issueNumber: number,
+    state: 'open' | 'closed'
+  ): Promise<GitHubIssue> {
+    const data: any = await this.request(`/repos/${owner}/${repo}/issues/${issueNumber}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ state }),
+    });
+    return this.mapIssue(data);
+  }
+
+  async getIssueComments(
+    owner: string,
+    repo: string,
+    issueNumber: number,
+    signal?: AbortSignal
+  ): Promise<GitHubComment[]> {
+    const data: any[] = await this.request(
+      `/repos/${owner}/${repo}/issues/${issueNumber}/comments?per_page=100`,
+      { signal }
+    );
+    return Array.isArray(data) ? data.map((c) => this.mapComment(c, 'issue_comment')) : [];
+  }
+
+  async createIssueComment(
+    owner: string,
+    repo: string,
+    issueNumber: number,
+    body: string
+  ): Promise<GitHubComment> {
+    const data: any = await this.request(
+      `/repos/${owner}/${repo}/issues/${issueNumber}/comments`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ body }),
+      }
+    );
+    return this.mapComment(data, 'issue_comment');
+  }
+
+  async getPullRequestReviewComments(
+    owner: string,
+    repo: string,
+    pullNumber: number,
+    signal?: AbortSignal
+  ): Promise<GitHubComment[]> {
+    const data: any[] = await this.request(
+      `/repos/${owner}/${repo}/pulls/${pullNumber}/comments?per_page=100`,
+      { signal }
+    );
+    return Array.isArray(data) ? data.map((c) => this.mapComment(c, 'pr_review_comment')) : [];
+  }
+
+  async getPullRequestReviews(
+    owner: string,
+    repo: string,
+    pullNumber: number,
+    signal?: AbortSignal
+  ): Promise<GitHubComment[]> {
+    const data: any[] = await this.request(
+      `/repos/${owner}/${repo}/pulls/${pullNumber}/reviews?per_page=100`,
+      { signal }
+    );
+    if (!Array.isArray(data)) return [];
+    return data
+      .filter((r) => Boolean(r.body?.trim()) || r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED')
+      .map((r) => this.mapComment(r, 'pr_review'));
+  }
+
+  async getCommitComments(
+    owner: string,
+    repo: string,
+    commitSha: string,
+    signal?: AbortSignal
+  ): Promise<GitHubComment[]> {
+    const data: any[] = await this.request(
+      `/repos/${owner}/${repo}/commits/${commitSha}/comments?per_page=100`,
+      { signal }
+    );
+    return Array.isArray(data) ? data.map((c) => this.mapComment(c, 'commit_comment')) : [];
+  }
+
+  async createCommitComment(
+    owner: string,
+    repo: string,
+    commitSha: string,
+    body: string,
+    path?: string,
+    line?: number
+  ): Promise<GitHubComment> {
+    const payload: Record<string, any> = { body };
+    if (path) payload.path = path;
+    if (typeof line === 'number') line > 0 && (payload.line = line);
+    const data: any = await this.request(
+      `/repos/${owner}/${repo}/commits/${commitSha}/comments`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return this.mapComment(data, 'commit_comment');
   }
 }

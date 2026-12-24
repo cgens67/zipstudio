@@ -10,6 +10,9 @@ import {
   computeWorkingTreeChanges,
   createCommit,
   GitHubApiClient,
+  GitHubApiError,
+  sanitizeGitHubToken,
+  isGitHubAuthError,
 } from './gitService.ts';
 import type { VFile } from './gitService.ts';
 
@@ -142,3 +145,161 @@ test('GitHubApiClient.fetchRepoTree aborts remaining batches immediately on Abor
     globalThis.fetch = originalFetch;
   }
 });
+
+test('sanitizeGitHubToken strips quotes, prefixes, and stray whitespace', () => {
+  assert.equal(sanitizeGitHubToken('  "Bearer ghp_abc123" \n'), 'ghp_abc123');
+  assert.equal(sanitizeGitHubToken("Authorization: token github_pat_xyz\u200B"), 'github_pat_xyz');
+  assert.equal(sanitizeGitHubToken('`ghp_clean_token`'), 'ghp_clean_token');
+  assert.equal(sanitizeGitHubToken('   '), '');
+});
+
+test('GitHubApiClient surfaces structured 401 GitHubApiError for Bad credentials', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    return new Response(JSON.stringify({ message: 'Bad credentials' }), {
+      status: 401,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  try {
+    const client = new GitHubApiClient('expired-token');
+    await assert.rejects(
+      () => client.getAuthenticatedUser(),
+      (err: any) =>
+        err instanceof GitHubApiError &&
+        err.status === 401 &&
+        err.isAuthError === true &&
+        isGitHubAuthError(err) &&
+        err.message.includes('Bad credentials')
+    );
+
+    const emptyClient = new GitHubApiClient('   ');
+    await assert.rejects(
+      () => emptyClient.getAuthenticatedUser(),
+      (err: any) => err instanceof GitHubApiError && err.status === 401 && isGitHubAuthError(err)
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('GitHubApiClient Issues and Comments methods filter PRs and map comments cleanly', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    if (u.includes('/issues?state=all')) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: 101,
+            number: 12,
+            title: 'Real Issue',
+            body: 'Details here',
+            state: 'open',
+            user: { login: 'alice', avatar_url: 'https://example.com/a.png' },
+            labels: [{ id: 1, name: 'bug', color: 'ba1a1a' }],
+            comments: 2,
+            created_at: '2026-12-01T00:00:00Z',
+            updated_at: '2026-12-02T00:00:00Z',
+          },
+          {
+            id: 102,
+            number: 13,
+            title: 'Pull Request masked as issue',
+            body: 'PR',
+            state: 'open',
+            pull_request: { url: 'https://api.github.com/repos/o/r/pulls/13' },
+            user: { login: 'bob' },
+            labels: [],
+            comments: 0,
+            created_at: '2026-12-01T00:00:00Z',
+          },
+        ]),
+        { status: 200 }
+      );
+    }
+    if (u.includes('/issues/12/comments') && init?.method === 'POST') {
+      const payload = JSON.parse(String(init.body || '{}'));
+      return new Response(
+        JSON.stringify({
+          id: 5001,
+          body: payload.body,
+          user: { login: 'tester' },
+          created_at: '2026-12-03T00:00:00Z',
+        }),
+        { status: 201 }
+      );
+    }
+    if (u.includes('/issues/12/comments')) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: 4001,
+            body: 'Reproduced locally',
+            user: { login: 'bob' },
+            created_at: '2026-12-02T01:00:00Z',
+          },
+        ]),
+        { status: 200 }
+      );
+    }
+    if (u.includes('/pulls/7/comments')) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: 6001,
+            body: 'Check null guard',
+            user: { login: 'reviewer' },
+            path: 'app.js',
+            line: 4,
+            diff_hunk: '@@ -1,4 +1,5 @@',
+            created_at: '2026-12-02T02:00:00Z',
+          },
+        ]),
+        { status: 200 }
+      );
+    }
+    if (u.includes('/commits/abc1234/comments')) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: 7001,
+            body: 'Clean refactor',
+            user: { login: 'lead' },
+            path: 'index.ts',
+            line: 10,
+            created_at: '2026-12-02T03:00:00Z',
+          },
+        ]),
+        { status: 200 }
+      );
+    }
+    return new Response(JSON.stringify({}), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const client = new GitHubApiClient('valid-token');
+    const issues = await client.getIssues('o', 'r', 'all');
+    assert.equal(issues.length, 1);
+    assert.equal(issues[0].number, 12);
+    assert.equal(issues[0].labels[0].name, 'bug');
+
+    const issueComments = await client.getIssueComments('o', 'r', 12);
+    assert.equal(issueComments.length, 1);
+    assert.equal(issueComments[0].body, 'Reproduced locally');
+
+    const createdComment = await client.createIssueComment('o', 'r', 12, 'Fixed now');
+    assert.equal(createdComment.body, 'Fixed now');
+
+    const prComments = await client.getPullRequestReviewComments('o', 'r', 7);
+    assert.equal(prComments[0].path, 'app.js');
+    assert.equal(prComments[0].line, 4);
+
+    const commitComments = await client.getCommitComments('o', 'r', 'abc1234');
+    assert.equal(commitComments[0].body, 'Clean refactor');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+

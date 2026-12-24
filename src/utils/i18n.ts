@@ -286,6 +286,28 @@ export interface Translations {
   repoCreatedSuccess: string;
   currentRepoLabel: string;
   localWorkspace: string;
+  // GitHub Issues, Comments & Auth Recovery
+  issues: string;
+  newIssue: string;
+  createIssue: string;
+  closeIssue: string;
+  reopenIssue: string;
+  noIssues: string;
+  openIssues: string;
+  closedIssues: string;
+  allIssues: string;
+  issueTitlePlaceholder: string;
+  issueBodyPlaceholder: string;
+  issueLabelsPlaceholder: string;
+  readComments: string;
+  commentsTitle: string;
+  noCommentsYet: string;
+  addCommentPlaceholder: string;
+  postComment: string;
+  loadingComments: string;
+  reconnectGitHubTitle: string;
+  reconnectGitHubDesc: string;
+  authExpiredNotice: string;
 }
 
 export const TRANSLATIONS: Record<SupportedLanguage, Translations> = {
@@ -570,6 +592,27 @@ export const TRANSLATIONS: Record<SupportedLanguage, Translations> = {
     repoCreatedSuccess: 'Repository created successfully!',
     currentRepoLabel: 'Active Repository',
     localWorkspace: 'Local Workspace',
+    issues: 'Issues',
+    newIssue: 'New Issue',
+    createIssue: 'Create Issue',
+    closeIssue: 'Close Issue',
+    reopenIssue: 'Reopen Issue',
+    noIssues: 'No issues found in this repository.',
+    openIssues: 'Open',
+    closedIssues: 'Closed',
+    allIssues: 'All',
+    issueTitlePlaceholder: 'Issue title (e.g. Fix audio buffer underrun)',
+    issueBodyPlaceholder: 'Describe steps to reproduce, expected behavior, or context...',
+    issueLabelsPlaceholder: 'Labels (comma-separated, e.g. bug, enhancement)',
+    readComments: 'Read Comments',
+    commentsTitle: 'Comments',
+    noCommentsYet: 'No comments yet. Start the discussion below.',
+    addCommentPlaceholder: 'Write a comment or reply...',
+    postComment: 'Post Comment',
+    loadingComments: 'Loading comments from GitHub...',
+    reconnectGitHubTitle: 'GitHub Credentials Expired or Invalid',
+    reconnectGitHubDesc: 'GitHub returned Bad credentials (401). Enter a fresh Personal Access Token (with "repo" scope) below — all your workspace files and commit message are preserved.',
+    authExpiredNotice: 'Session credentials expired or rejected by GitHub. Reconnect to push changes.',
   },
   'zh-CN': {
     appName: 'ZipStudio',
@@ -852,6 +895,27 @@ export const TRANSLATIONS: Record<SupportedLanguage, Translations> = {
     repoCreatedSuccess: '仓库创建成功！',
     currentRepoLabel: '当前活跃仓库',
     localWorkspace: '本地工作区',
+    issues: '议题 (Issues)',
+    newIssue: '新建议题',
+    createIssue: '创建议题',
+    closeIssue: '关闭议题',
+    reopenIssue: '重新打开',
+    noIssues: '该仓库暂无议题。',
+    openIssues: '待解决',
+    closedIssues: '已关闭',
+    allIssues: '全部',
+    issueTitlePlaceholder: '议题标题 (例如: 修复音频播放缓冲卡顿)',
+    issueBodyPlaceholder: '描述复现步骤、预期行为或上下文...',
+    issueLabelsPlaceholder: '标签 (逗号分隔，例如: bug, enhancement)',
+    readComments: '查看评论',
+    commentsTitle: '评论列表',
+    noCommentsYet: '暂无评论，快来发表第一条评论吧。',
+    addCommentPlaceholder: '编写评论或回复...',
+    postComment: '发布评论',
+    loadingComments: '正在从 GitHub 加载评论...',
+    reconnectGitHubTitle: 'GitHub 凭据已过期或无效',
+    reconnectGitHubDesc: 'GitHub 返回 Bad credentials (401)。请在下方重新输入有效的个人访问令牌（包含 repo 权限）——您当前的所有本地代码与提交说明均已保留。',
+    authExpiredNotice: 'GitHub 凭据已失效或被拒绝，请重新连接后继续推送。',
   },
   ms: {
     appName: 'ZipStudio',
@@ -1134,5 +1198,26 @@ export const TRANSLATIONS: Record<SupportedLanguage, Translations> = {
     repoCreatedSuccess: 'Repositori berjaya dicipta!',
     currentRepoLabel: 'Repositori Aktif',
     localWorkspace: 'Ruang Kerja Tempatan',
+    issues: 'Isu (Issues)',
+    newIssue: 'Isu Baharu',
+    createIssue: 'Cipta Isu',
+    closeIssue: 'Tutup Isu',
+    reopenIssue: 'Buka Semula',
+    noIssues: 'Tiada isu ditemui dalam repositori ini.',
+    openIssues: 'Terbuka',
+    closedIssues: 'Ditutup',
+    allIssues: 'Semua',
+    issueTitlePlaceholder: 'Tajuk isu (cth: Baiki masalah penimbal audio)',
+    issueBodyPlaceholder: 'Terangkan langkah untuk menghasilkan semula atau konteks...',
+    issueLabelsPlaceholder: 'Label (dipisahkan koma, cth: bug, enhancement)',
+    readComments: 'Baca Komen',
+    commentsTitle: 'Komen',
+    noCommentsYet: 'Belum ada komen lagi. Mulakan perbincangan di bawah.',
+    addCommentPlaceholder: 'Tulis komen atau balasan...',
+    postComment: 'Hantar Komen',
+    loadingComments: 'Memuatkan komen daripada GitHub...',
+    reconnectGitHubTitle: 'Kelayakan GitHub Tamat Tempoh atau Tidak Sah',
+    reconnectGitHubDesc: 'GitHub memulangkan Bad credentials (401). Masukkan Token Akses Peribadi baharu (skop "repo") di bawah — semua fail ruang kerja & mesej komit anda dikekalkan.',
+    authExpiredNotice: 'Kelayakan sesi tamat tempoh atau ditolak oleh GitHub. Sambung semula untuk menolak perubahan.',
   },
 };

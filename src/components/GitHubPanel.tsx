@@ -22,6 +22,8 @@ import {
   PullRequest,
   GitHubUser,
   GitHubRepo,
+  GitHubIssue,
+  GitHubComment,
   RepoLoadProgress,
 } from '../utils/gitService';
 import {
@@ -38,8 +40,14 @@ import {
 import { Translations } from '../utils/i18n';
 import { useDialogAnimation } from '../utils/useDialogAnimation';
 
+type CommentsTarget =
+  | { type: 'issue'; issue: GitHubIssue }
+  | { type: 'pr'; pr: PullRequest }
+  | { type: 'commit'; commit: GitCommit };
+
 interface GitHubPanelProps {
   isAuthenticated: boolean;
+  authSessionExpired?: boolean;
   user: GitHubUser | null;
   repos: GitHubRepo[];
   selectedRepo: GitHubRepo | null;
@@ -48,6 +56,8 @@ interface GitHubPanelProps {
   diffs: FileDiff[];
   commits: GitCommit[];
   pullRequests: PullRequest[];
+  issues?: GitHubIssue[];
+  commitCommentsMap?: Record<string, GitHubComment[]>;
   oauthConfigured: boolean;
   callbackUrl: string;
   t: Translations;
@@ -56,6 +66,7 @@ interface GitHubPanelProps {
   repoLoadProgress?: RepoLoadProgress | null;
   onConnectOAuth: () => void;
   onConnectToken: (token: string) => Promise<void>;
+  onOpenAuthRecovery?: () => void;
   onDisconnect: () => void;
   onSelectRepo: (repo: GitHubRepo) => void;
   onLoadRepoFiles: () => Promise<void>;
@@ -67,6 +78,15 @@ interface GitHubPanelProps {
   onCreatePullRequest: (title: string, head: string, base: string, body: string) => Promise<void>;
   onSubmitPRReview: (prId: number, state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED', body: string) => Promise<void>;
   onRefreshCommits?: () => Promise<void>;
+  onRefreshIssues?: () => Promise<void>;
+  onCreateIssue?: (title: string, body: string, labels: string[]) => Promise<GitHubIssue>;
+  onToggleIssueState?: (issueNumber: number, nextState: 'open' | 'closed') => Promise<void>;
+  onFetchIssueComments?: (issueNumber: number) => Promise<GitHubComment[]>;
+  onPostIssueComment?: (issueNumber: number, body: string) => Promise<GitHubComment>;
+  onFetchPRComments?: (prNumber: number) => Promise<GitHubComment[]>;
+  onPostPRComment?: (prNumber: number, body: string) => Promise<GitHubComment>;
+  onFetchCommitComments?: (commitSha: string) => Promise<GitHubComment[]>;
+  onPostCommitComment?: (commitSha: string, body: string) => Promise<GitHubComment>;
   onGitReset?: (mode: 'soft' | 'mixed' | 'hard', count: number, forcePushRemote: boolean) => Promise<void>;
   softResetTarget?: GitCommit | null;
   onClearSoftReset?: () => void;
@@ -76,6 +96,7 @@ interface GitHubPanelProps {
 
 export function GitHubPanel({
   isAuthenticated,
+  authSessionExpired = false,
   user,
   repos,
   selectedRepo,
@@ -84,6 +105,8 @@ export function GitHubPanel({
   diffs,
   commits,
   pullRequests,
+  issues = [],
+  commitCommentsMap = {},
   oauthConfigured,
   callbackUrl,
   t,
@@ -92,6 +115,7 @@ export function GitHubPanel({
   repoLoadProgress,
   onConnectOAuth,
   onConnectToken,
+  onOpenAuthRecovery,
   onDisconnect,
   onSelectRepo,
   onLoadRepoFiles,
@@ -103,13 +127,22 @@ export function GitHubPanel({
   onCreatePullRequest,
   onSubmitPRReview,
   onRefreshCommits,
+  onRefreshIssues,
+  onCreateIssue,
+  onToggleIssueState,
+  onFetchIssueComments,
+  onPostIssueComment,
+  onFetchPRComments,
+  onPostPRComment,
+  onFetchCommitComments,
+  onPostCommitComment,
   onGitReset,
   softResetTarget,
   onClearSoftReset,
   onOpenFileDiff,
   onRevertFile,
 }: GitHubPanelProps) {
-  const [activeSubTab, setActiveSubTab] = useState<'changes' | 'branches' | 'prs' | 'commits'>('changes');
+  const [activeSubTab, setActiveSubTab] = useState<'changes' | 'issues' | 'prs' | 'commits'>('changes');
   const [commitMessage, setCommitMessage] = useState('');
   const [isCommitting, setIsCommitting] = useState(false);
   const [isConnectingToken, setIsConnectingToken] = useState(false);
@@ -167,6 +200,29 @@ export function GitHubPanel({
   const [activePRToReview, setActivePRToReview] = useState<PullRequest | null>(null);
   const [reviewComment, setReviewComment] = useState('');
 
+  // GitHub Issues & Read Comments state
+  const [issueFilter, setIssueFilter] = useState<'open' | 'closed' | 'all'>('open');
+  const [issueSearchQuery, setIssueSearchQuery] = useState('');
+  const [isRefreshingIssues, setIsRefreshingIssues] = useState(false);
+  const [togglingIssueNumber, setTogglingIssueNumber] = useState<number | null>(null);
+  const [showNewIssueModal, setShowNewIssueModal] = useState(false);
+  const [commentsTarget, setCommentsTarget] = useState<CommentsTarget | null>(null);
+
+  const filteredIssues = useMemo(() => {
+    const q = issueSearchQuery.toLowerCase().trim();
+    return issues.filter((issue) => {
+      if (issueFilter !== 'all' && issue.state !== issueFilter) return false;
+      if (!q) return true;
+      return (
+        issue.title.toLowerCase().includes(q) ||
+        (issue.body || '').toLowerCase().includes(q) ||
+        `#${issue.number}`.includes(q) ||
+        issue.author.login.toLowerCase().includes(q) ||
+        issue.labels.some((l) => l.name.toLowerCase().includes(q))
+      );
+    });
+  }, [issues, issueFilter, issueSearchQuery]);
+
   const handleTokenSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!patInput.trim()) return;
@@ -190,6 +246,8 @@ export function GitHubPanel({
       await onCommitAndPush(commitMessage.trim());
       setCommitMessage('');
       setSelectedDiff(null);
+    } catch {
+      // Preserve typed commit message if push fails (e.g. expired credentials opening recovery dialog)
     } finally {
       setIsCommitting(false);
     }
@@ -238,6 +296,29 @@ export function GitHubPanel({
           <M3Icon name="lock" size={20} className="text-[#0b57d0] dark:text-[#a8c7fa]" />
           <h2 className="text-sm font-semibold uppercase tracking-wider text-[#191c20] dark:text-white">GitHub Access Required</h2>
         </div>
+
+        {authSessionExpired && (
+          <div className="mb-3 p-3 rounded-2xl bg-[var(--md-sys-color-error-container)]/85 border border-[var(--md-sys-color-error)]/40 text-[var(--md-sys-color-on-error-container)] text-xs space-y-2">
+            <div className="flex items-start gap-2">
+              <M3Icon name="gpp_maybe" size={18} className="shrink-0 mt-0.5 text-[var(--md-sys-color-error)]" />
+              <div className="min-w-0 flex-1">
+                <div className="font-bold text-xs">{t.reconnectGitHubTitle}</div>
+                <p className="text-[11px] opacity-90 mt-0.5 leading-snug">{t.authExpiredNotice}</p>
+              </div>
+            </div>
+            {onOpenAuthRecovery && (
+              <M3Button
+                variant="filled"
+                size="sm"
+                icon="key"
+                onClick={onOpenAuthRecovery}
+                className="w-full"
+              >
+                {t.reconnectGitHubTitle}
+              </M3Button>
+            )}
+          </div>
+        )}
 
         <div className="bg-[#f8fafd] dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/50 rounded-2xl p-4 mb-4 text-center">
           <div className="w-12 h-12 rounded-full bg-[#d3e3fd] text-[#041e49] dark:bg-[#00468b]/30 dark:text-[#a8c7fa] flex items-center justify-center mx-auto mb-3">
@@ -446,13 +527,41 @@ export function GitHubPanel({
             <div className="text-[10px] text-[#5d6168] dark:text-[#8e9199]">@{user?.login}</div>
           </div>
         </a>
-        <M3IconButton
-          size="sm"
-          icon="logout"
-          label="Disconnect Account"
-          onClick={onDisconnect}
-        />
+        <div className="flex items-center gap-1 shrink-0">
+          {onOpenAuthRecovery && (
+            <M3IconButton
+              size="sm"
+              icon="key"
+              label="Update GitHub Token"
+              onClick={onOpenAuthRecovery}
+            />
+          )}
+          <M3IconButton
+            size="sm"
+            icon="logout"
+            label="Disconnect Account"
+            onClick={onDisconnect}
+          />
+        </div>
       </div>
+
+      {authSessionExpired && (
+        <div className="mx-2.5 mt-2.5 p-2.5 rounded-xl bg-[var(--md-sys-color-error-container)]/80 border border-[var(--md-sys-color-error)]/40 text-[var(--md-sys-color-on-error-container)] text-xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <M3Icon name="gpp_maybe" size={16} className="shrink-0 text-[var(--md-sys-color-error)]" />
+            <span className="text-[11px] font-medium truncate">{t.authExpiredNotice}</span>
+          </div>
+          {onOpenAuthRecovery && (
+            <button
+              type="button"
+              onClick={onOpenAuthRecovery}
+              className="px-2.5 py-1 rounded-full bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)] text-[10px] font-semibold shrink-0 cursor-pointer hover:opacity-90"
+            >
+              Reconnect
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Real Repository Selector */}
       <div className="p-2.5 bg-[#f0f4f9] dark:bg-[#121316]/60 border-b border-[#d8dae5] dark:border-[#43474e]/30">
@@ -588,32 +697,46 @@ export function GitHubPanel({
       </div>
 
       {/* Sub Tabs */}
-      <div className="h-8 bg-[#f0f4f9] dark:bg-[#1e1f22] border-b border-[#d8dae5] dark:border-[#43474e]/30 flex items-center px-1 text-xs">
+      <div className="h-9 bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/40 flex items-center px-1 text-[11px]">
         <button
+          type="button"
           onClick={() => setActiveSubTab('changes')}
-          className={`flex-1 py-1.5 text-center font-medium border-b-2 transition-colors cursor-pointer ${
+          className={`flex-1 min-w-0 truncate px-1 py-1.5 text-center font-medium border-b-2 transition-colors cursor-pointer ${
             activeSubTab === 'changes'
-              ? 'border-[#0b57d0] dark:border-[#a8c7fa] text-[#0b57d0] dark:text-[#a8c7fa]'
+              ? 'border-[#0b57d0] dark:border-[#a8c7fa] text-[#0b57d0] dark:text-[#a8c7fa] font-semibold'
               : 'border-transparent text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white'
           }`}
         >
           Changes ({diffs.length})
         </button>
         <button
+          type="button"
+          onClick={() => setActiveSubTab('issues')}
+          className={`flex-1 min-w-0 truncate px-1 py-1.5 text-center font-medium border-b-2 transition-colors cursor-pointer ${
+            activeSubTab === 'issues'
+              ? 'border-[#0b57d0] dark:border-[#a8c7fa] text-[#0b57d0] dark:text-[#a8c7fa] font-semibold'
+              : 'border-transparent text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white'
+          }`}
+        >
+          {t.issues} ({issues.length})
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveSubTab('prs')}
-          className={`flex-1 py-1.5 text-center font-medium border-b-2 transition-colors cursor-pointer ${
+          className={`flex-1 min-w-0 truncate px-1 py-1.5 text-center font-medium border-b-2 transition-colors cursor-pointer ${
             activeSubTab === 'prs'
-              ? 'border-[#0b57d0] dark:border-[#a8c7fa] text-[#0b57d0] dark:text-[#a8c7fa]'
+              ? 'border-[#0b57d0] dark:border-[#a8c7fa] text-[#0b57d0] dark:text-[#a8c7fa] font-semibold'
               : 'border-transparent text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white'
           }`}
         >
           PRs ({pullRequests.length})
         </button>
         <button
+          type="button"
           onClick={() => setActiveSubTab('commits')}
-          className={`flex-1 py-1.5 text-center font-medium border-b-2 transition-colors cursor-pointer ${
+          className={`flex-1 min-w-0 truncate px-1 py-1.5 text-center font-medium border-b-2 transition-colors cursor-pointer ${
             activeSubTab === 'commits'
-              ? 'border-[#0b57d0] dark:border-[#a8c7fa] text-[#0b57d0] dark:text-[#a8c7fa]'
+              ? 'border-[#0b57d0] dark:border-[#a8c7fa] text-[#0b57d0] dark:text-[#a8c7fa] font-semibold'
               : 'border-transparent text-[#5d6168] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white'
           }`}
         >
@@ -797,6 +920,205 @@ export function GitHubPanel({
           </div>
         )}
 
+        {/* ISSUES TAB */}
+        {activeSubTab === 'issues' && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center bg-[var(--md-sys-color-surface-container-low)] rounded-full p-0.5 border border-[var(--md-sys-color-outline-variant)]/60 text-[11px]">
+                {(
+                  [
+                    { id: 'open', label: t.openIssues },
+                    { id: 'closed', label: t.closedIssues },
+                    { id: 'all', label: t.allIssues },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setIssueFilter(item.id)}
+                    className={`px-2.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+                      issueFilter === item.id
+                        ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
+                        : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {onRefreshIssues && (
+                  <button
+                    type="button"
+                    disabled={isRefreshingIssues}
+                    onClick={async () => {
+                      setIsRefreshingIssues(true);
+                      try {
+                        await onRefreshIssues();
+                      } finally {
+                        setIsRefreshingIssues(false);
+                      }
+                    }}
+                    title="Refresh GitHub Issues"
+                    className="w-8 h-8 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-primary)] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {isRefreshingIssues ? (
+                      <M3WavyCircularProgress size={16} strokeWidth={2.5} label="Refreshing issues" />
+                    ) : (
+                      <M3Icon name="refresh" size={16} />
+                    )}
+                  </button>
+                )}
+                {onCreateIssue && (
+                  <M3Button
+                    variant="tonal"
+                    size="sm"
+                    icon="add"
+                    onClick={() => setShowNewIssueModal(true)}
+                  >
+                    {t.newIssue}
+                  </M3Button>
+                )}
+              </div>
+            </div>
+
+            {/* Search Issues Input */}
+            <div className="relative">
+              <M3Icon
+                name="search"
+                size={15}
+                className="absolute left-2.5 top-2 text-[var(--md-sys-color-on-surface-variant)]"
+              />
+              <input
+                type="text"
+                value={issueSearchQuery}
+                onChange={(e) => setIssueSearchQuery(e.target.value)}
+                placeholder="Search issues by title, #number, label, or author..."
+                className="w-full bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl pl-8 pr-7 py-1.5 text-xs text-[var(--md-sys-color-on-surface)] placeholder-[var(--md-sys-color-on-surface-variant)] focus:outline-none focus:border-[var(--md-sys-color-primary)]"
+              />
+              {issueSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setIssueSearchQuery('')}
+                  aria-label="Clear issue search"
+                  className="absolute right-2 top-1.5 text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer"
+                >
+                  <M3Icon name="close" size={14} />
+                </button>
+              )}
+            </div>
+
+            {filteredIssues.length === 0 ? (
+              <div className="text-center py-6 text-xs text-[var(--md-sys-color-on-surface-variant)] bg-[var(--md-sys-color-surface-container-low)] rounded-2xl border border-[var(--md-sys-color-outline-variant)]/40 p-4 space-y-2">
+                <M3Icon name="adjust" size={32} className="mx-auto text-[var(--md-sys-color-primary)]/45" />
+                <p>{t.noIssues}</p>
+                {onCreateIssue && (
+                  <M3Button
+                    variant="tonal"
+                    size="sm"
+                    icon="add"
+                    onClick={() => setShowNewIssueModal(true)}
+                  >
+                    {t.newIssue}
+                  </M3Button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredIssues.map((issue) => (
+                  <div
+                    key={issue.id || issue.number}
+                    className="p-3 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 hover:border-[var(--md-sys-color-primary)]/50 transition-all space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] leading-snug">
+                        #{issue.number} {issue.title}
+                      </span>
+                      <M3Badge variant={issue.state === 'open' ? 'success' : 'secondary'}>
+                        {issue.state}
+                      </M3Badge>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--md-sys-color-on-surface-variant)]">
+                      <span className="font-mono font-medium">@{issue.author.login}</span>
+                      <span>•</span>
+                      <span>{new Date(issue.createdAt).toLocaleDateString()}</span>
+                      {issue.labels.map((label) => {
+                        const safeHex = /^[0-9a-fA-F]{6}$/.test(label.color) ? label.color : null;
+                        return (
+                          <span
+                            key={label.id}
+                            style={
+                              safeHex
+                                ? {
+                                    borderColor: `#${safeHex}66`,
+                                    backgroundColor: `#${safeHex}1f`,
+                                  }
+                                : undefined
+                            }
+                            className="px-2 py-0.5 rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-[10px] font-medium"
+                          >
+                            {label.name}
+                          </span>
+                        );
+                      })}
+                    </div>
+
+                    {issue.body && (
+                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] line-clamp-2 whitespace-pre-wrap">
+                        {issue.body}
+                      </p>
+                    )}
+
+                    <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)]/40 flex flex-wrap items-center justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setCommentsTarget({ type: 'issue', issue })}
+                        className="px-2.5 py-1 rounded-full bg-[var(--md-sys-color-secondary-container)] hover:opacity-90 text-[var(--md-sys-color-on-secondary-container)] text-[11px] font-semibold flex items-center gap-1 transition-opacity cursor-pointer"
+                      >
+                        <M3Icon name="forum" size={14} />
+                        <span>
+                          {t.readComments} ({issue.commentsCount})
+                        </span>
+                      </button>
+
+                      {onToggleIssueState && (
+                        <button
+                          type="button"
+                          disabled={togglingIssueNumber === issue.number}
+                          onClick={async () => {
+                            setTogglingIssueNumber(issue.number);
+                            try {
+                              await onToggleIssueState(
+                                issue.number,
+                                issue.state === 'open' ? 'closed' : 'open'
+                              );
+                            } finally {
+                              setTogglingIssueNumber(null);
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]/60 text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {togglingIssueNumber === issue.number ? (
+                            <M3WavyCircularProgress size={12} strokeWidth={2} label="Updating issue" />
+                          ) : (
+                            <M3Icon
+                              name={issue.state === 'open' ? 'check_circle_outline' : 'replay'}
+                              size={13}
+                            />
+                          )}
+                          <span>{issue.state === 'open' ? t.closeIssue : t.reopenIssue}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* PULL REQUESTS TAB */}
         {activeSubTab === 'prs' && (
           <div className="space-y-3">
@@ -818,41 +1140,58 @@ export function GitHubPanel({
                 <p>No pull requests found for this repo.</p>
               </div>
             ) : (
-              pullRequests.map((pr) => (
-                <div
-                  key={pr.id}
-                  className="p-3 rounded-xl bg-[#f8fafd] dark:bg-[#2b2d30] border border-[#d8dae5] dark:border-[#43474e]/50 hover:border-[#0b57d0]/50 dark:hover:border-[#a8c7fa]/50 transition-all space-y-2"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#191c20] dark:text-white">#{pr.number} {pr.title}</span>
-                    <M3Badge variant={pr.state === 'open' ? 'success' : 'secondary'}>
-                      {pr.state}
-                    </M3Badge>
-                  </div>
-                  <div className="text-[11px] text-[#5d6168] dark:text-[#8e9199] flex items-center gap-1 font-mono">
-                    <span>{pr.headBranch}</span>
-                    <M3Icon name="arrow_forward" size={12} />
-                    <span>{pr.baseBranch}</span>
-                  </div>
-                  {pr.description && (
-                    <p className="text-xs text-[#44474e] dark:text-[#c4c6d0] line-clamp-2">{pr.description}</p>
-                  )}
+              pullRequests.map((pr) => {
+                const prCommentTotal = pr.comments?.length ?? pr.commentsCount ?? 0;
+                return (
+                  <div
+                    key={pr.id}
+                    className="p-3 rounded-xl bg-[#f8fafd] dark:bg-[#2b2d30] border border-[#d8dae5] dark:border-[#43474e]/50 hover:border-[#0b57d0]/50 dark:hover:border-[#a8c7fa]/50 transition-all space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#191c20] dark:text-white">#{pr.number} {pr.title}</span>
+                      <M3Badge variant={pr.state === 'open' ? 'success' : 'secondary'}>
+                        {pr.state}
+                      </M3Badge>
+                    </div>
+                    <div className="text-[11px] text-[#5d6168] dark:text-[#8e9199] flex items-center gap-1 font-mono">
+                      <span>{pr.headBranch}</span>
+                      <M3Icon name="arrow_forward" size={12} />
+                      <span>{pr.baseBranch}</span>
+                    </div>
+                    {pr.description && (
+                      <p className="text-xs text-[#44474e] dark:text-[#c4c6d0] line-clamp-2">{pr.description}</p>
+                    )}
 
-                  {/* Review Actions */}
-                  <div className="pt-2 border-t border-[#d8dae5] dark:border-[#43474e]/30 flex items-center justify-between">
-                    <span className="text-[10px] text-[#5d6168] dark:text-[#8e9199]">
-                      {pr.reviews.length} {t.reviews}
-                    </span>
-                    <button
-                      onClick={() => setActivePRToReview(pr)}
-                      className="px-2.5 py-1 rounded bg-[#d3e3fd] hover:bg-[#c2e7ff] text-[#041e49] dark:bg-[#a8c7fa]/20 dark:hover:bg-[#a8c7fa]/30 dark:text-[#a8c7fa] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                    >
-                      <M3Icon name="rate_review" size={14} />
-                      {t.reviewPR}
-                    </button>
+                    {/* Review & Comments Actions */}
+                    <div className="pt-2 border-t border-[#d8dae5] dark:border-[#43474e]/30 flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-[10px] text-[#5d6168] dark:text-[#8e9199]">
+                        {pr.reviews.length} {t.reviews}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setCommentsTarget({ type: 'pr', pr })}
+                          className="px-2.5 py-1 rounded bg-[var(--md-sys-color-secondary-container)] hover:opacity-90 text-[var(--md-sys-color-on-secondary-container)] text-xs font-semibold flex items-center gap-1 transition-opacity cursor-pointer"
+                        >
+                          <M3Icon name="forum" size={14} />
+                          <span>
+                            {t.readComments}
+                            {prCommentTotal > 0 ? ` (${prCommentTotal})` : ''}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActivePRToReview(pr)}
+                          className="px-2.5 py-1 rounded bg-[#d3e3fd] hover:bg-[#c2e7ff] text-[#041e49] dark:bg-[#a8c7fa]/20 dark:hover:bg-[#a8c7fa]/30 dark:text-[#a8c7fa] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <M3Icon name="rate_review" size={14} />
+                          {t.reviewPR}
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}
@@ -1251,6 +1590,19 @@ export function GitHubPanel({
 
                             <div className="flex items-center gap-1 shrink-0">
                               <button
+                                type="button"
+                                onClick={() => setCommentsTarget({ type: 'commit', commit: c })}
+                                title={t.readComments}
+                                className="px-2 py-0.5 rounded bg-[var(--md-sys-color-secondary-container)] hover:opacity-90 text-[10px] font-medium text-[var(--md-sys-color-on-secondary-container)] flex items-center gap-1 transition-opacity cursor-pointer"
+                              >
+                                <M3Icon name="forum" size={11} />
+                                <span>
+                                  {commitCommentsMap[c.id]?.length
+                                    ? `${t.readComments} (${commitCommentsMap[c.id].length})`
+                                    : t.readComments}
+                                </span>
+                              </button>
+                              <button
                                 onClick={() => {
                                   setResetCountInput(headDistance.toString());
                                   setShowResetUI(true);
@@ -1350,6 +1702,32 @@ export function GitHubPanel({
         onCreatePR={onCreatePullRequest}
         branches={branches}
         activeBranch={activeBranch}
+        t={t}
+      />
+
+      {/* Create New GitHub Issue Modal */}
+      {onCreateIssue && (
+        <AnimatedNewIssueModal
+          isOpen={showNewIssueModal}
+          onClose={() => setShowNewIssueModal(false)}
+          onCreateIssue={onCreateIssue}
+          t={t}
+        />
+      )}
+
+      {/* Read Comments Modal (Issues, Pull Requests & Commits) */}
+      <AnimatedCommentsModal
+        target={commentsTarget}
+        issues={issues}
+        pullRequests={pullRequests}
+        commitCommentsMap={commitCommentsMap}
+        onClose={() => setCommentsTarget(null)}
+        onFetchIssueComments={onFetchIssueComments}
+        onPostIssueComment={onPostIssueComment}
+        onFetchPRComments={onFetchPRComments}
+        onPostPRComment={onPostPRComment}
+        onFetchCommitComments={onFetchCommitComments}
+        onPostCommitComment={onPostCommitComment}
         t={t}
       />
     </aside>
@@ -1777,6 +2155,481 @@ function AnimatedNewPRModal({
           </M3Button>
         </div>
       </form>
+    </div>
+  );
+}
+
+const PRESET_ISSUE_LABELS = ['bug', 'enhancement', 'documentation', 'ui', 'good first issue'];
+
+function AnimatedNewIssueModal({
+  isOpen,
+  onClose,
+  onCreateIssue,
+  t,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  onCreateIssue: (title: string, body: string, labels: string[]) => Promise<GitHubIssue>;
+  t: Translations;
+}) {
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [labelsInput, setLabelsInput] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const { isRendered, backdropClass, dialogClass, triggerClose } = useDialogAnimation(
+    isOpen,
+    onClose
+  );
+
+  useEffect(() => {
+    if (!isRendered) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') triggerClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isRendered, triggerClose]);
+
+  if (!isRendered) return null;
+
+  const parsedLabels = labelsInput
+    .split(',')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const togglePresetLabel = (label: string) => {
+    const exists = parsedLabels.some((l) => l.toLowerCase() === label.toLowerCase());
+    const next = exists
+      ? parsedLabels.filter((l) => l.toLowerCase() !== label.toLowerCase())
+      : [...parsedLabels, label];
+    setLabelsInput(next.join(', '));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || loading) return;
+    setLoading(true);
+    try {
+      await onCreateIssue(title.trim(), body.trim(), parsedLabels);
+      setTitle('');
+      setBody('');
+      setLabelsInput('');
+      triggerClose();
+    } catch {
+      // Error surfaced via parent alert / auth recovery modal
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div
+      onClick={triggerClose}
+      className={`fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 ${backdropClass}`}
+    >
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={handleSubmit}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] max-w-md w-full p-6 shadow-2xl space-y-3 ${dialogClass}`}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <M3Icon name="adjust" size={18} className="text-[var(--md-sys-color-primary)]" />
+            <h3 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">{t.newIssue}</h3>
+          </div>
+          <M3IconButton size="sm" icon="close" label="Close new issue dialog" onClick={triggerClose} />
+        </div>
+
+        <input
+          type="text"
+          required
+          placeholder={t.issueTitlePlaceholder}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 py-2 text-xs text-[var(--md-sys-color-on-surface)] focus:outline-none focus:border-[var(--md-sys-color-primary)]"
+        />
+
+        <textarea
+          rows={4}
+          placeholder={t.issueBodyPlaceholder}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-xl p-2.5 text-xs text-[var(--md-sys-color-on-surface)] focus:outline-none focus:border-[var(--md-sys-color-primary)] resize-none"
+        />
+
+        <div className="space-y-1.5">
+          <input
+            type="text"
+            placeholder={t.issueLabelsPlaceholder}
+            value={labelsInput}
+            onChange={(e) => setLabelsInput(e.target.value)}
+            className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 py-1.5 text-xs text-[var(--md-sys-color-on-surface)] focus:outline-none focus:border-[var(--md-sys-color-primary)]"
+          />
+          <div className="flex flex-wrap gap-1">
+            {PRESET_ISSUE_LABELS.map((label) => {
+              const active = parsedLabels.some((l) => l.toLowerCase() === label.toLowerCase());
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => togglePresetLabel(label)}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] border-[var(--md-sys-color-primary)]/50'
+                      : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)]/60 hover:text-[var(--md-sys-color-on-surface)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex gap-2 pt-2">
+          <M3Button variant="tonal" size="sm" type="button" onClick={triggerClose} className="flex-1">
+            {t.cancel}
+          </M3Button>
+          <M3Button
+            variant="filled"
+            size="sm"
+            type="submit"
+            loading={loading}
+            disabled={!title.trim() || loading}
+            className="flex-1"
+          >
+            {t.createIssue}
+          </M3Button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function AnimatedCommentsModal({
+  target,
+  issues,
+  pullRequests,
+  commitCommentsMap,
+  onClose,
+  onFetchIssueComments,
+  onPostIssueComment,
+  onFetchPRComments,
+  onPostPRComment,
+  onFetchCommitComments,
+  onPostCommitComment,
+  t,
+}: {
+  target: CommentsTarget | null;
+  issues: GitHubIssue[];
+  pullRequests: PullRequest[];
+  commitCommentsMap: Record<string, GitHubComment[]>;
+  onClose: () => void;
+  onFetchIssueComments?: (issueNumber: number) => Promise<GitHubComment[]>;
+  onPostIssueComment?: (issueNumber: number, body: string) => Promise<GitHubComment>;
+  onFetchPRComments?: (prNumber: number) => Promise<GitHubComment[]>;
+  onPostPRComment?: (prNumber: number, body: string) => Promise<GitHubComment>;
+  onFetchCommitComments?: (commitSha: string) => Promise<GitHubComment[]>;
+  onPostCommitComment?: (commitSha: string, body: string) => Promise<GitHubComment>;
+  t: Translations;
+}) {
+  const [loadedComments, setLoadedComments] = useState<GitHubComment[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [replyText, setReplyText] = useState('');
+  const [isPosting, setIsPosting] = useState(false);
+
+  const targetKey = target
+    ? target.type === 'issue'
+      ? `issue-${target.issue.number}`
+      : target.type === 'pr'
+      ? `pr-${target.pr.number}`
+      : `commit-${target.commit.id}`
+    : '';
+
+  const { isRendered, backdropClass, dialogClass, triggerClose } = useDialogAnimation(
+    Boolean(target),
+    onClose,
+    220,
+    targetKey
+  );
+
+  useEffect(() => {
+    if (!isRendered) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') triggerClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isRendered, triggerClose]);
+
+  useEffect(() => {
+    if (!target) {
+      setLoadedComments([]);
+      setLoadError('');
+      setReplyText('');
+      return;
+    }
+
+    let cancelled = false;
+    setLoadError('');
+    setIsLoading(true);
+
+    const run = async () => {
+      try {
+        let fetched: GitHubComment[] = [];
+        if (target.type === 'issue' && onFetchIssueComments) {
+          fetched = await onFetchIssueComments(target.issue.number);
+        } else if (target.type === 'pr' && onFetchPRComments) {
+          fetched = await onFetchPRComments(target.pr.number);
+        } else if (target.type === 'commit' && onFetchCommitComments) {
+          fetched = await onFetchCommitComments(target.commit.id);
+        }
+        if (!cancelled) {
+          setLoadedComments(fetched);
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setLoadError(err?.message || 'Failed to load comments');
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [targetKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!isRendered || !target) return null;
+
+  const liveComments: GitHubComment[] =
+    target.type === 'issue'
+      ? issues.find((i) => i.number === target.issue.number)?.comments ?? loadedComments
+      : target.type === 'pr'
+      ? pullRequests.find((p) => p.number === target.pr.number)?.comments ?? loadedComments
+      : commitCommentsMap[target.commit.id] ?? loadedComments;
+
+  const headerTitle =
+    target.type === 'issue'
+      ? `Issue #${target.issue.number}: ${target.issue.title}`
+      : target.type === 'pr'
+      ? `PR #${target.pr.number}: ${target.pr.title}`
+      : `Commit ${target.commit.shortId}: ${target.commit.message}`;
+
+  const openingBody =
+    target.type === 'issue'
+      ? target.issue.body
+      : target.type === 'pr'
+      ? target.pr.description
+      : '';
+
+  const openingAuthor =
+    target.type === 'issue'
+      ? target.issue.author.login
+      : target.type === 'pr'
+      ? target.pr.author.login
+      : target.commit.author.name;
+
+  const canPost =
+    (target.type === 'issue' && Boolean(onPostIssueComment)) ||
+    (target.type === 'pr' && Boolean(onPostPRComment)) ||
+    (target.type === 'commit' && Boolean(onPostCommitComment));
+
+  const handlePost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = replyText.trim();
+    if (!trimmed || isPosting) return;
+    setIsPosting(true);
+    setLoadError('');
+    try {
+      let created: GitHubComment | undefined;
+      if (target.type === 'issue' && onPostIssueComment) {
+        created = await onPostIssueComment(target.issue.number, trimmed);
+      } else if (target.type === 'pr' && onPostPRComment) {
+        created = await onPostPRComment(target.pr.number, trimmed);
+      } else if (target.type === 'commit' && onPostCommitComment) {
+        created = await onPostCommitComment(target.commit.id, trimmed);
+      }
+      if (created) {
+        setLoadedComments((prev) =>
+          prev.some((c) => c.id === created!.id) ? prev : [...prev, created!]
+        );
+      }
+      setReplyText('');
+    } catch (err: any) {
+      setLoadError(err?.message || 'Failed to post comment');
+    } finally {
+      setIsPosting(false);
+    }
+  };
+
+  return (
+    <div
+      onClick={triggerClose}
+      className={`fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] bg-black/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-hidden ${backdropClass}`}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-[28px] max-w-2xl w-full max-h-full sm:max-h-[85dvh] flex flex-col shadow-2xl overflow-hidden ${dialogClass}`}
+      >
+        {/* Modal Header */}
+        <div className="px-5 py-3.5 bg-[var(--md-sys-color-surface-container)] border-b border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+              <M3Icon name="forum" size={18} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--md-sys-color-primary)]">
+                {t.commentsTitle}
+              </div>
+              <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+                {headerTitle}
+              </h3>
+            </div>
+          </div>
+          <M3IconButton size="sm" icon="close" label="Close comments" onClick={triggerClose} />
+        </div>
+
+        {/* Comments Thread Body */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[var(--md-sys-color-surface-container-lowest)]">
+          {openingBody && (
+            <div className="p-3 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                <span className="font-mono font-semibold text-[var(--md-sys-color-on-surface)]">
+                  @{openingAuthor}
+                </span>
+                <M3Badge variant="secondary">Description</M3Badge>
+              </div>
+              <p className="text-xs text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap break-words leading-relaxed">
+                {openingBody}
+              </p>
+            </div>
+          )}
+
+          {isLoading && (
+            <div className="p-4 rounded-2xl bg-[var(--md-sys-color-primary-container)]/25 border border-[var(--md-sys-color-primary)]/25 space-y-2.5">
+              <div className="flex items-center gap-2.5 text-xs font-medium text-[var(--md-sys-color-primary)]">
+                <M3MorphLoader size={18} tone="primary" label={t.loadingComments} />
+                <span>{t.loadingComments}</span>
+              </div>
+              <M3WavyLinearProgress height={8} label={t.loadingComments} />
+            </div>
+          )}
+
+          {loadError && (
+            <div className="p-3 rounded-xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-xs flex items-center gap-2">
+              <M3Icon name="error_outline" size={16} className="shrink-0" />
+              <span>{loadError}</span>
+            </div>
+          )}
+
+          {!isLoading && liveComments.length === 0 ? (
+            <div className="text-center py-8 text-xs text-[var(--md-sys-color-on-surface-variant)] space-y-2">
+              <M3Icon name="chat_bubble_outline" size={30} className="mx-auto opacity-45" />
+              <p>{t.noCommentsYet}</p>
+            </div>
+          ) : (
+            liveComments.map((comment, idx) => {
+              const reviewVariant =
+                comment.reviewState === 'APPROVED'
+                  ? 'success'
+                  : comment.reviewState === 'CHANGES_REQUESTED'
+                  ? 'error'
+                  : 'secondary';
+              return (
+                <div
+                  key={`${comment.kind || 'comment'}-${comment.id ?? idx}`}
+                  className="p-3 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {comment.author.avatarUrl ? (
+                        <img
+                          src={comment.author.avatarUrl}
+                          alt={comment.author.login}
+                          className="w-5 h-5 rounded-full object-cover shrink-0"
+                        />
+                      ) : (
+                        <div className="w-5 h-5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center text-[10px] font-bold shrink-0">
+                          {comment.author.login.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <span className="text-xs font-mono font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+                        @{comment.author.login}
+                      </span>
+                      {comment.authorAssociation && comment.authorAssociation !== 'NONE' && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
+                          {comment.authorAssociation}
+                        </span>
+                      )}
+                      {comment.kind === 'pr_review' && comment.reviewState && (
+                        <M3Badge variant={reviewVariant}>
+                          {comment.reviewState.replace(/_/g, ' ')}
+                        </M3Badge>
+                      )}
+                    </div>
+                    <span className="text-[10px] text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+                      {new Date(comment.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+
+                  {comment.path && (
+                    <div className="flex items-center gap-1.5 text-[11px] font-mono text-[var(--md-sys-color-primary)]">
+                      <M3Icon name="code" size={13} />
+                      <span>
+                        {comment.path}
+                        {comment.line ? `:${comment.line}` : ''}
+                      </span>
+                    </div>
+                  )}
+
+                  {comment.diffHunk && (
+                    <pre className="p-2 rounded-xl bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/50 text-[10px] font-mono text-[var(--md-sys-color-on-surface-variant)] overflow-x-auto whitespace-pre">
+                      {comment.diffHunk}
+                    </pre>
+                  )}
+
+                  <p className="text-xs text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap break-words leading-relaxed">
+                    {comment.body}
+                  </p>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Post Comment Composer */}
+        {canPost && (
+          <form
+            onSubmit={handlePost}
+            className="p-3.5 bg-[var(--md-sys-color-surface-container)] border-t border-[var(--md-sys-color-outline-variant)]/60 flex flex-col sm:flex-row items-stretch sm:items-end gap-2 shrink-0"
+          >
+            <textarea
+              rows={2}
+              value={replyText}
+              onChange={(e) => setReplyText(e.target.value)}
+              placeholder={t.addCommentPlaceholder}
+              className="flex-1 bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-xl p-2.5 text-xs text-[var(--md-sys-color-on-surface)] placeholder-[var(--md-sys-color-on-surface-variant)] focus:outline-none focus:border-[var(--md-sys-color-primary)] resize-none"
+            />
+            <M3Button
+              variant="filled"
+              size="sm"
+              type="submit"
+              icon="send"
+              loading={isPosting}
+              disabled={!replyText.trim() || isPosting}
+            >
+              {t.postComment}
+            </M3Button>
+          </form>
+        )}
+      </div>
     </div>
   );
 }
