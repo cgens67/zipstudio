@@ -102,7 +102,7 @@ export function CollabModal({ isOpen, onClose, t }: CollabModalProps) {
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                  {t?.liveCollaboration || 'Live Real-Time Collaboration'}
+                  {t?.liveCollaboration || 'Live Collaboration'}
                 </h3>
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
@@ -239,7 +239,7 @@ export function CollabModal({ isOpen, onClose, t }: CollabModalProps) {
                     <M3Icon name="group_add" size={32} className="text-[#5d6168] dark:text-[#8e9199] mx-auto mb-1.5 opacity-60" />
                     <p className="text-xs text-[#191c20] dark:text-[#c4c6d0] font-medium">Waiting for other collaborators...</p>
                     <p className="text-[11px] text-[#5d6168] dark:text-[#8e9199] mt-0.5">
-                      Open this URL in another tab or send the link to a teammate to test live editing!
+                      Open this URL in another tab or share the link with a teammate to edit together.
                     </p>
                   </div>
                 ) : (
@@ -287,9 +287,9 @@ export function CollabModal({ isOpen, onClose, t }: CollabModalProps) {
               <div className="bg-[#f0f2f8] dark:bg-[#18191c] border border-[#d8dae5] dark:border-[#43474e]/40 rounded-xl p-3 flex items-start gap-2.5 text-xs">
                 <M3Icon name="shield" size={18} className="text-[#0f5223] dark:text-[#3ddc84] shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <span className="font-semibold text-[#191c20] dark:text-white block">Automatic Conflict Resolution Engine</span>
+                  <span className="font-semibold text-[#191c20] dark:text-white block">Automatic conflict resolution</span>
                   <p className="text-[#5d6168] dark:text-[#c4c6d0] leading-relaxed">
-                    ZipStudio uses server-authoritative 3-way line reconciliation and monotonic version vectors. When multiple developers type simultaneously in the exact same line, changes are merged automatically without wiping local edits.
+                    Concurrent edits on the same file are merged line by line using version counters so local changes are not overwritten.
                   </p>
                 </div>
               </div>
@@ -302,9 +302,9 @@ export function CollabModal({ isOpen, onClose, t }: CollabModalProps) {
                 {conflicts.length === 0 ? (
                   <div className="py-6 px-4 text-center rounded-2xl border border-dashed border-[#d8dae5] dark:border-[#43474e]/40 bg-[#f8fafd] dark:bg-[#121316]">
                     <M3Icon name="task_alt" size={28} className="text-[#0f5223] dark:text-[#3ddc84] mx-auto mb-1 opacity-70" />
-                    <p className="text-xs text-[#191c20] dark:text-[#c4c6d0] font-medium">All edits currently in sync</p>
+                    <p className="text-xs text-[#191c20] dark:text-[#c4c6d0] font-medium">All edits are in sync</p>
                     <p className="text-[11px] text-[#5d6168] dark:text-[#8e9199] mt-0.5">
-                      No concurrent collisions detected. Live synchronization is 100% harmonious.
+                      No concurrent edit conflicts recorded.
                     </p>
                   </div>
                 ) : (

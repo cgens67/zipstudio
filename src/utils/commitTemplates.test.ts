@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import {
   formatCommitTemplate,
   applyCommitTemplateToMessage,
+  composeCommitMessage,
+  parseCommitMessage,
   extractSuggestedScopes,
   DEFAULT_COMMIT_TEMPLATES,
 } from './commitTemplates.ts';
@@ -54,6 +56,28 @@ test('applyCommitTemplateToMessage inserts into empty messages and swaps headers
   assert.equal(
     applyCommitTemplateToMessage('buffer underrun on seek', 'fix(playback): update '),
     'fix(playback): update buffer underrun on seek'
+  );
+});
+
+test('composeCommitMessage and parseCommitMessage combine and split commit names with optional descriptions', () => {
+  assert.equal(composeCommitMessage('  fix(ui): align header link  ', ''), 'fix(ui): align header link');
+  assert.equal(composeCommitMessage('', 'orphan description'), '');
+  assert.equal(
+    composeCommitMessage('feat(git): add visibility toggle', 'Line one\r\n\r\nLine two'),
+    'feat(git): add visibility toggle\n\nLine one\n\nLine two'
+  );
+
+  assert.deepEqual(parseCommitMessage('Single line title'), {
+    title: 'Single line title',
+    description: '',
+  });
+
+  assert.deepEqual(
+    parseCommitMessage('fix(git): handle token expiry\r\n\r\nPreserves staged edits and retries commit.'),
+    {
+      title: 'fix(git): handle token expiry',
+      description: 'Preserves staged edits and retries commit.',
+    }
   );
 });
 

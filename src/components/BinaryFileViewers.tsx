@@ -772,7 +772,7 @@ export function MediaPlayer({ file, t }: BinaryViewerProps) {
               <div className="flex items-center justify-between text-[11px] z-10 select-none">
                 <span className="text-[#8e9199] font-mono flex items-center gap-1.5">
                   <span className={`w-2 h-2 rounded-full ${isPlaying ? 'bg-[#b4f3b7] animate-pulse' : 'bg-[#6e7179]'}`} />
-                  {isPlaying ? (t?.liveSpectrum || 'Live Audio Spectrum (Web Audio API)') : (t?.audioReady || 'Audio Ready')}
+                  {isPlaying ? (t?.liveSpectrum || 'Audio spectrum') : (t?.audioReady || 'Audio ready')}
                 </span>
 
                 <div className="flex items-center gap-2 bg-[#1e1f22]/80 backdrop-blur-md px-2 py-0.5 rounded-lg border border-[#43474e]/40">
@@ -1317,7 +1317,7 @@ export function BinaryAssetViewer({ file, t }: BinaryAssetViewerProps) {
                   <div className="bg-[#121316] p-2.5 rounded-xl border border-[#43474e]/30">
                     <span className="text-[11px] text-[#8e9199] block">AndroidManifest</span>
                     <span className="font-semibold text-white">
-                      {entries.some((e) => e.name.toLowerCase().includes('androidmanifest')) ? '✓ Present' : '—'}
+                      {entries.some((e) => e.name.toLowerCase().includes('androidmanifest')) ? 'Present' : '-'}
                     </span>
                   </div>
                   <div className="bg-[#121316] p-2.5 rounded-xl border border-[#43474e]/30">
@@ -1329,7 +1329,7 @@ export function BinaryAssetViewer({ file, t }: BinaryAssetViewerProps) {
                   <div className="bg-[#121316] p-2.5 rounded-xl border border-[#43474e]/30">
                     <span className="text-[11px] text-[#8e9199] block">Resources (ARSC)</span>
                     <span className="font-semibold text-white">
-                      {entries.some((e) => e.name.endsWith('.arsc')) ? '✓ Compiled' : '—'}
+                      {entries.some((e) => e.name.endsWith('.arsc')) ? 'Compiled' : '-'}
                     </span>
                   </div>
                   <div className="bg-[#121316] p-2.5 rounded-xl border border-[#43474e]/30">

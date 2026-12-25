@@ -33,6 +33,7 @@ import {
   CommitTemplatePreset,
   formatCommitTemplate,
   applyCommitTemplateToMessage,
+  composeCommitMessage,
   extractSuggestedScopes,
   loadCustomCommitTemplates,
   saveCustomCommitTemplates,
@@ -72,6 +73,7 @@ interface GitHubPanelProps {
   onLoadRepoFiles: () => Promise<void>;
   onCancelRepoLoad?: () => void;
   onCreateRepo: (name: string, description: string, isPrivate: boolean) => Promise<void>;
+  onToggleRepoVisibility?: (makePrivate: boolean) => Promise<void>;
   onSwitchBranch: (branchName: string) => Promise<void>;
   onCreateBranch: (branchName: string) => Promise<void>;
   onCommitAndPush: (message: string) => Promise<void>;
@@ -121,6 +123,7 @@ export function GitHubPanel({
   onLoadRepoFiles,
   onCancelRepoLoad,
   onCreateRepo,
+  onToggleRepoVisibility,
   onSwitchBranch,
   onCreateBranch,
   onCommitAndPush,
@@ -144,13 +147,20 @@ export function GitHubPanel({
 }: GitHubPanelProps) {
   const [activeSubTab, setActiveSubTab] = useState<'changes' | 'issues' | 'prs' | 'commits'>('changes');
   const [commitMessage, setCommitMessage] = useState('');
+  const [commitDescription, setCommitDescription] = useState('');
   const [isCommitting, setIsCommitting] = useState(false);
+  const [isTogglingVisibility, setIsTogglingVisibility] = useState(false);
+  const [confirmVisibilityTarget, setConfirmVisibilityTarget] = useState<boolean | null>(null);
   const [isConnectingToken, setIsConnectingToken] = useState(false);
   const [tokenError, setTokenError] = useState<string>('');
   const [selectedDiff, setSelectedDiff] = useState<FileDiff | null>(null);
   const [confirmRevertPath, setConfirmRevertPath] = useState<string | null>(null);
   const [copiedSha, setCopiedSha] = useState<string | null>(null);
   const [isRefreshingCommits, setIsRefreshingCommits] = useState(false);
+
+  useEffect(() => {
+    setConfirmVisibilityTarget(null);
+  }, [selectedRepo?.fullName]);
 
   // Git Reset UI state
   const [showResetUI, setShowResetUI] = useState(false);
@@ -171,6 +181,7 @@ export function GitHubPanel({
     return commits.filter(
       (c) =>
         c.message.toLowerCase().includes(q) ||
+        (c.description || '').toLowerCase().includes(q) ||
         c.author.name.toLowerCase().includes(q) ||
         c.author.email.toLowerCase().includes(q) ||
         c.shortId.toLowerCase().includes(q) ||
@@ -240,14 +251,16 @@ export function GitHubPanel({
 
   const handleCommitSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!commitMessage.trim()) return;
+    const fullMessage = composeCommitMessage(commitMessage, commitDescription);
+    if (!fullMessage) return;
     setIsCommitting(true);
     try {
-      await onCommitAndPush(commitMessage.trim());
+      await onCommitAndPush(fullMessage);
       setCommitMessage('');
+      setCommitDescription('');
       setSelectedDiff(null);
     } catch {
-      // Preserve typed commit message if push fails (e.g. expired credentials opening recovery dialog)
+      // Preserve typed commit name & description if push fails (e.g. expired credentials opening recovery dialog)
     } finally {
       setIsCommitting(false);
     }
@@ -604,6 +617,92 @@ export function GitHubPanel({
 
         {repos.length > 0 && selectedRepo && (
           <>
+            {/* Repository visibility & GitHub link row */}
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium border ${
+                    selectedRepo.private
+                      ? 'bg-[#ffdf99]/35 dark:bg-[#5b3f00]/35 border-[#7e5700]/30 text-[#7e5700] dark:text-[#ffd54f]'
+                      : 'bg-[var(--md-sys-color-primary-container)]/50 border-[var(--md-sys-color-primary)]/25 text-[var(--md-sys-color-on-primary-container)]'
+                  }`}
+                >
+                  <M3Icon name={selectedRepo.private ? 'lock' : 'public'} size={12} />
+                  <span>{selectedRepo.private ? 'Private' : 'Public'}</span>
+                </span>
+                {selectedRepo.htmlUrl && selectedRepo.htmlUrl !== '#' && (
+                  <a
+                    href={selectedRepo.htmlUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Open ${selectedRepo.fullName} on GitHub`}
+                    className="inline-flex items-center gap-0.5 text-[10px] text-[var(--md-sys-color-primary)] hover:underline font-medium px-1"
+                  >
+                    <span>Open on GitHub</span>
+                    <M3Icon name="open_in_new" size={11} />
+                  </a>
+                )}
+              </div>
+
+              {onToggleRepoVisibility && (
+                <button
+                  type="button"
+                  disabled={isTogglingVisibility}
+                  onClick={() => setConfirmVisibilityTarget(!selectedRepo.private)}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] border border-[var(--md-sys-color-outline-variant)]/60 text-[10px] font-semibold text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isTogglingVisibility ? (
+                    <M3WavyCircularProgress size={11} strokeWidth={2} label="Updating visibility" />
+                  ) : (
+                    <M3Icon name={selectedRepo.private ? 'public' : 'lock'} size={12} />
+                  )}
+                  <span>{selectedRepo.private ? 'Make Public' : 'Make Private'}</span>
+                </button>
+              )}
+            </div>
+
+            {confirmVisibilityTarget !== null && onToggleRepoVisibility && (
+              <div className="mt-2 p-2.5 rounded-xl bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-[11px] space-y-2 m3-dialog-bounce">
+                <p className="text-[var(--md-sys-color-on-surface)] leading-snug">
+                  {confirmVisibilityTarget
+                    ? `Make ${selectedRepo.fullName} private? Only you and repository collaborators will be able to access it.`
+                    : `Make ${selectedRepo.fullName} public? Anyone on GitHub will be able to view this repository.`}
+                </p>
+                <div className="flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    disabled={isTogglingVisibility}
+                    onClick={() => setConfirmVisibilityTarget(null)}
+                    className="px-2.5 py-1 rounded-full text-[10px] font-medium text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer"
+                  >
+                    {t.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isTogglingVisibility}
+                    onClick={async () => {
+                      const nextPrivate = confirmVisibilityTarget;
+                      setIsTogglingVisibility(true);
+                      try {
+                        await onToggleRepoVisibility(nextPrivate);
+                        setConfirmVisibilityTarget(null);
+                      } catch {
+                        // Error dialog is shown by App handler
+                      } finally {
+                        setIsTogglingVisibility(false);
+                      }
+                    }}
+                    className="px-3 py-1 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:opacity-90 disabled:opacity-50"
+                  >
+                    {isTogglingVisibility && (
+                      <M3WavyCircularProgress size={11} strokeWidth={2} label="Updating" />
+                    )}
+                    <span>{confirmVisibilityTarget ? 'Make Private' : 'Make Public'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {isLoadingRepo ? (
               <div className="w-full mt-2.5 p-3 rounded-2xl bg-[var(--md-sys-color-primary-container)]/35 border border-[var(--md-sys-color-primary)]/30 text-xs space-y-2">
                 <div className="flex items-center justify-between text-[var(--md-sys-color-primary)] font-semibold gap-2">
@@ -797,7 +896,10 @@ export function GitHubPanel({
                     }
                     commitMessage={commitMessage}
                     onChangeCommitMessage={setCommitMessage}
-                    placeholder="Commit message (e.g. Sync imported zip files)"
+                    commitDescription={commitDescription}
+                    onChangeCommitDescription={setCommitDescription}
+                    placeholder="Commit name (e.g. Sync imported zip files)"
+                    descriptionPlaceholder="Add an optional description..."
                     diffs={diffs}
                     commits={commits}
                     submitLabel={`Commit & Push to GitHub (${activeBranch})`}
@@ -899,11 +1001,14 @@ export function GitHubPanel({
                     }
                     commitMessage={commitMessage}
                     onChangeCommitMessage={setCommitMessage}
+                    commitDescription={commitDescription}
+                    onChangeCommitDescription={setCommitDescription}
                     placeholder={
                       softResetTarget
-                        ? `Commit message for squashed commit (e.g. Squash previous commits into ${activeBranch})`
-                        : "Commit message (e.g. fix(playback): update buffer handling)"
+                        ? `Commit name for squashed commit (e.g. Squash previous commits into ${activeBranch})`
+                        : "Commit name (e.g. fix(playback): update buffer handling)"
                     }
+                    descriptionPlaceholder="Add an optional description..."
                     diffs={diffs}
                     commits={commits}
                     submitLabel={
@@ -1207,7 +1312,7 @@ export function GitHubPanel({
                   <span>Repository Commit History</span>
                 </div>
                 <p className="text-[11px] text-[#5d6168] dark:text-[#8e9199] mt-0.5">
-                  Live timeline of commits from {selectedRepo ? selectedRepo.fullName : 'workspace'} on branch{' '}
+                  Commits from {selectedRepo ? selectedRepo.fullName : 'workspace'} on branch{' '}
                   <span className="text-[#0b57d0] dark:text-[#a8c7fa] font-mono font-medium">{activeBranch}</span>
                 </p>
               </div>
@@ -1563,45 +1668,52 @@ export function GitHubPanel({
                           key={c.id}
                           className="p-3 rounded-xl bg-[#f8fafd] dark:bg-[#2b2d30] border border-[#d8dae5] dark:border-[#43474e]/40 hover:border-[#0b57d0]/40 dark:hover:border-[#a8c7fa]/40 transition-all space-y-2 shadow-xs"
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-start gap-2 min-w-0">
-                              {c.author.avatarUrl ? (
-                                <img
-                                  src={c.author.avatarUrl}
-                                  alt={c.author.name}
-                                  className="w-6 h-6 rounded-full bg-[#f0f2f8] dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/40 shrink-0 mt-0.5 object-cover"
-                                />
-                              ) : (
-                                <div className="w-6 h-6 rounded-full bg-[#d3e3fd] text-[#041e49] dark:bg-[#00468b]/40 dark:text-[#a8c7fa] flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold">
-                                  {c.author.name.charAt(0).toUpperCase()}
-                                </div>
-                              )}
-                              <div className="min-w-0">
-                                <p className="text-xs font-medium text-[#191c20] dark:text-white break-words leading-snug">
-                                  {c.message}
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            {c.author.avatarUrl ? (
+                              <img
+                                src={c.author.avatarUrl}
+                                alt={c.author.name}
+                                className="w-6 h-6 rounded-full bg-[#f0f2f8] dark:bg-[#1e1f22] border border-[#d8dae5] dark:border-[#43474e]/40 shrink-0 mt-0.5 object-cover"
+                              />
+                            ) : (
+                              <div className="w-6 h-6 rounded-full bg-[#d3e3fd] text-[#041e49] dark:bg-[#00468b]/40 dark:text-[#a8c7fa] flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold">
+                                {c.author.name.charAt(0).toUpperCase()}
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-medium text-[#191c20] dark:text-white break-words leading-snug">
+                                {c.message}
+                              </p>
+                              {c.description && (
+                                <p className="text-[11px] text-[#5d6168] dark:text-[#b0b3bc] mt-1 whitespace-pre-wrap break-words leading-relaxed">
+                                  {c.description}
                                 </p>
-                                <div className="flex items-center gap-1.5 text-[10px] text-[#5d6168] dark:text-[#8e9199] mt-1 font-mono">
-                                  <span className="text-[#191c20] dark:text-[#c4c6d0] font-semibold">{c.author.name}</span>
-                                  <span>•</span>
-                                  <span>{new Date(c.timestamp).toLocaleString()}</span>
-                                </div>
+                              )}
+                              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-[#5d6168] dark:text-[#8e9199] mt-1 font-mono">
+                                <span className="text-[#191c20] dark:text-[#c4c6d0] font-semibold truncate max-w-[140px]">
+                                  {c.author.name}
+                                </span>
+                                <span>•</span>
+                                <span>{new Date(c.timestamp).toLocaleString()}</span>
                               </div>
                             </div>
+                          </div>
 
+                          <div className="pt-1.5 border-t border-[#d8dae5]/60 dark:border-[#43474e]/30 flex flex-wrap items-center justify-between gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setCommentsTarget({ type: 'commit', commit: c })}
+                              title={t.readComments}
+                              className="px-2 py-0.5 rounded bg-[var(--md-sys-color-secondary-container)] hover:opacity-90 text-[10px] font-medium text-[var(--md-sys-color-on-secondary-container)] flex items-center gap-1 transition-opacity cursor-pointer"
+                            >
+                              <M3Icon name="forum" size={11} />
+                              <span>
+                                {commitCommentsMap[c.id]?.length
+                                  ? `${t.readComments} (${commitCommentsMap[c.id].length})`
+                                  : t.readComments}
+                              </span>
+                            </button>
                             <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setCommentsTarget({ type: 'commit', commit: c })}
-                                title={t.readComments}
-                                className="px-2 py-0.5 rounded bg-[var(--md-sys-color-secondary-container)] hover:opacity-90 text-[10px] font-medium text-[var(--md-sys-color-on-secondary-container)] flex items-center gap-1 transition-opacity cursor-pointer"
-                              >
-                                <M3Icon name="forum" size={11} />
-                                <span>
-                                  {commitCommentsMap[c.id]?.length
-                                    ? `${t.readComments} (${commitCommentsMap[c.id].length})`
-                                    : t.readComments}
-                                </span>
-                              </button>
                               <button
                                 onClick={() => {
                                   setResetCountInput(headDistance.toString());
@@ -2641,7 +2753,10 @@ function CommitMessageComposer({
   headerTitle,
   commitMessage,
   onChangeCommitMessage,
+  commitDescription = '',
+  onChangeCommitDescription,
   placeholder,
+  descriptionPlaceholder = 'Add an optional description...',
   diffs,
   commits,
   submitLabel,
@@ -2651,14 +2766,17 @@ function CommitMessageComposer({
   headerTitle?: React.ReactNode;
   commitMessage: string;
   onChangeCommitMessage: (val: string) => void;
+  commitDescription?: string;
+  onChangeCommitDescription?: (val: string) => void;
   placeholder: string;
+  descriptionPlaceholder?: string;
   diffs: FileDiff[];
   commits: GitCommit[];
   submitLabel: string;
   isCommitting: boolean;
   disabled: boolean;
 }) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
   const [selectedType, setSelectedType] = useState<string>('fix');
   const [selectedScope, setSelectedScope] = useState<string>('playback');
@@ -2695,7 +2813,7 @@ function CommitMessageComposer({
     const nextValue = applyCommitTemplateToMessage(commitMessage, prefix);
     onChangeCommitMessage(nextValue);
     requestAnimationFrame(() => {
-      const el = textareaRef.current;
+      const el = titleInputRef.current;
       if (el) {
         el.focus();
         const len = nextValue.length;
@@ -2956,28 +3074,54 @@ function CommitMessageComposer({
         </div>
       )}
 
-      {/* Commit Message Textarea */}
-      <div className="relative">
-        <textarea
-          ref={textareaRef}
-          rows={2}
-          placeholder={placeholder}
-          value={commitMessage}
-          onChange={(e) => onChangeCommitMessage(e.target.value)}
-          className="w-full bg-white dark:bg-[#121316] border border-[#d8dae5] dark:border-[#43474e] rounded-lg p-2 pr-7 text-xs text-[#191c20] dark:text-white placeholder-[#74777f] dark:placeholder-[#8e9199] focus:outline-none focus:border-[#0b57d0] dark:focus:border-[#a8c7fa] resize-none font-mono"
-        />
-        {commitMessage && (
-          <button
-            type="button"
-            onClick={() => {
-              onChangeCommitMessage('');
-              textareaRef.current?.focus();
-            }}
-            title="Clear commit message"
-            className="absolute right-1.5 top-1.5 p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 text-[#74777f] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white cursor-pointer"
-          >
-            <M3Icon name="close" size={13} />
-          </button>
+      {/* Commit Name & Optional Description Inputs */}
+      <div className="space-y-1.5">
+        <div className="relative">
+          <input
+            ref={titleInputRef}
+            type="text"
+            aria-label="Commit name"
+            placeholder={placeholder}
+            value={commitMessage}
+            onChange={(e) => onChangeCommitMessage(e.target.value)}
+            className="w-full bg-white dark:bg-[#121316] border border-[#d8dae5] dark:border-[#43474e] rounded-lg px-2.5 py-1.5 pr-7 text-xs text-[#191c20] dark:text-white placeholder-[#74777f] dark:placeholder-[#8e9199] focus:outline-none focus:border-[#0b57d0] dark:focus:border-[#a8c7fa] font-mono"
+          />
+          {commitMessage && (
+            <button
+              type="button"
+              onClick={() => {
+                onChangeCommitMessage('');
+                titleInputRef.current?.focus();
+              }}
+              title="Clear commit name"
+              className="absolute right-1.5 top-1.5 p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 text-[#74777f] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white cursor-pointer"
+            >
+              <M3Icon name="close" size={13} />
+            </button>
+          )}
+        </div>
+
+        {onChangeCommitDescription && (
+          <div className="relative">
+            <textarea
+              rows={2}
+              aria-label="Commit description"
+              placeholder={descriptionPlaceholder}
+              value={commitDescription}
+              onChange={(e) => onChangeCommitDescription(e.target.value)}
+              className="w-full bg-white dark:bg-[#121316] border border-[#d8dae5] dark:border-[#43474e] rounded-lg p-2 pr-7 text-[11px] text-[#191c20] dark:text-[#e2e2e6] placeholder-[#74777f] dark:placeholder-[#8e9199] focus:outline-none focus:border-[#0b57d0] dark:focus:border-[#a8c7fa] resize-y font-mono leading-relaxed"
+            />
+            {commitDescription && (
+              <button
+                type="button"
+                onClick={() => onChangeCommitDescription('')}
+                title="Clear commit description"
+                className="absolute right-1.5 top-1.5 p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 text-[#74777f] dark:text-[#8e9199] hover:text-[#191c20] dark:hover:text-white cursor-pointer"
+              >
+                <M3Icon name="close" size={13} />
+              </button>
+            )}
+          </div>
         )}
       </div>
 

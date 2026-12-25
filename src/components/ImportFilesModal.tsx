@@ -345,10 +345,10 @@ export function ImportFilesModal({
               >
                 <span className="font-bold flex items-center gap-1">
                   <M3Icon name="check_circle" size={13} className={limitMode === '25mb' ? 'text-current' : 'opacity-0'} />
-                  <span>25 MB (Web & Standard)</span>
+                  <span>25 MB standard limit</span>
                 </span>
                 <span className={`text-[10px] leading-tight ${limitMode === '25mb' ? 'opacity-85' : 'text-[var(--md-sys-color-on-surface-variant)]'}`}>
-                  Strict limit enforced by GitHub Web UI &amp; Contents API
+                  Limit for GitHub Contents API uploads
                 </span>
               </button>
 
@@ -363,10 +363,10 @@ export function ImportFilesModal({
               >
                 <span className="font-bold flex items-center gap-1">
                   <M3Icon name="check_circle" size={13} className={limitMode === '100mb' ? 'text-current' : 'opacity-0'} />
-                  <span>100 MB (Git API Max)</span>
+                  <span>100 MB maximum limit</span>
                 </span>
                 <span className={`text-[10px] leading-tight ${limitMode === '100mb' ? 'opacity-85' : 'text-[var(--md-sys-color-on-surface-variant)]'}`}>
-                  Maximum ceiling supported by Git Database Blobs &amp; push
+                  Maximum file size for Git Database blob commits
                 </span>
               </button>
             </div>
@@ -381,7 +381,7 @@ export function ImportFilesModal({
                   {limitMode === '25mb' ? '25 MB GitHub Limit Exceeded' : '100 MB GitHub Limit Exceeded'}
                 </span>
                 <span className="text-[11px] leading-relaxed block opacity-90">
-                  {fileAnalysis.blockedCount} file{fileAnalysis.blockedCount === 1 ? '' : 's'} exceed {limitMode === '25mb' ? 'the 25 MB GitHub web limit. Switch to "100 MB (Git API Max)" above if you wish to push via Git blobs.' : 'GitHub’s 100 MB hard limit. GitHub strictly rejects any commits containing files over 100 MB.'}
+                  {fileAnalysis.blockedCount} file{fileAnalysis.blockedCount === 1 ? '' : 's'} exceed {limitMode === '25mb' ? 'the 25 MB GitHub upload limit. Switch to "100 MB maximum limit" above to push via Git blobs.' : "GitHub's 100 MB hard limit. GitHub rejects commits containing files over 100 MB."}
                 </span>
               </div>
             </div>

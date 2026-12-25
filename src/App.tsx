@@ -30,6 +30,7 @@ import {
   sanitizeGitHubToken,
   isGitHubAuthError,
 } from './utils/gitService';
+import { parseCommitMessage } from './utils/commitTemplates';
 import { STARTER_TEMPLATES } from './utils/starterTemplates';
 import { SupportedLanguage, TRANSLATIONS } from './utils/i18n';
 import {
@@ -557,7 +558,7 @@ export default function App() {
       }
       setAuthRecoveryModalOpen(true);
       addGitLog(
-        `GitHub credentials expired or rejected (${reasonMessage || 'Bad credentials'}). Local workspace edits were safely preserved — reconnect with a fresh token.`
+        `GitHub credentials expired or rejected (${reasonMessage || 'Bad credentials'}). Local workspace edits were saved; reconnect with a new token.`
       );
     },
     [addGitLog]
@@ -920,6 +921,59 @@ export default function App() {
     }
   };
 
+  // Toggle repository visibility (Private <-> Public)
+  const handleToggleRepoVisibility = async (makePrivate: boolean) => {
+    if (!selectedRepo) return;
+
+    if (!githubToken || selectedRepo.htmlUrl === '#' || selectedRepo.fullName.startsWith('workspace/')) {
+      const updatedLocalRepo: GitHubRepo = { ...selectedRepo, private: makePrivate };
+      setSelectedRepo(updatedLocalRepo);
+      setRepos((prev) =>
+        prev.map((r) => (r.fullName === updatedLocalRepo.fullName ? updatedLocalRepo : r))
+      );
+      addGitLog(
+        `Updated local repository "${updatedLocalRepo.fullName}" visibility to ${makePrivate ? 'private' : 'public'}.`
+      );
+      return;
+    }
+
+    try {
+      const [owner, repoName] = selectedRepo.fullName.split('/');
+      if (!owner || !repoName) {
+        throw new Error(`Invalid repository name "${selectedRepo.fullName}".`);
+      }
+      addGitLog(
+        `Changing ${selectedRepo.fullName} visibility to ${makePrivate ? 'private' : 'public'}...`
+      );
+      const client = new GitHubApiClient(githubToken);
+      const updatedRepo = await client.updateRepoVisibility(owner, repoName, makePrivate);
+      setSelectedRepo(updatedRepo);
+      setRepos((prev) =>
+        prev.map((r) => (r.fullName === updatedRepo.fullName ? updatedRepo : r))
+      );
+      addGitLog(
+        `Updated ${updatedRepo.fullName} visibility to ${updatedRepo.private ? 'private' : 'public'}.`
+      );
+      triggerAlert(
+        'Repository Visibility Updated',
+        `${updatedRepo.fullName} is now ${updatedRepo.private ? 'private' : 'public'}.`,
+        'success'
+      );
+    } catch (err: any) {
+      addGitLog(`Visibility update error: ${err.message}`);
+      if (isGitHubAuthError(err)) {
+        handleGitHubAuthExpired(err.message);
+      } else {
+        triggerAlert(
+          'Visibility Update Failed',
+          `Could not change repository visibility: ${err.message}`,
+          'error'
+        );
+      }
+      throw err;
+    }
+  };
+
   // Switch branch
   const handleSwitchBranch = async (branchName: string) => {
     cancelActiveRepoLoad(`Stopped previous asset load before switching to branch "${branchName}".`);
@@ -1075,10 +1129,12 @@ export default function App() {
         { existingBaseFiles: baseFiles }
       );
 
+      const parsedCommit = parseCommitMessage(message);
       const commit: GitCommit = {
         id: commitSha,
         shortId: commitSha.substring(0, 7),
-        message,
+        message: parsedCommit.title || message,
+        ...(parsedCommit.description ? { description: parsedCommit.description } : {}),
         author: {
           name: githubUser?.name || githubUser?.login || 'Developer',
           email: `${githubUser?.login || 'user'}@users.noreply.github.com`,
@@ -1096,13 +1152,13 @@ export default function App() {
       setAuthSessionExpired(false);
       setPendingCommitMessageAfterReauth(null);
       addGitLog(
-        `Successfully pushed commit [${commit.shortId}] to https://github.com/${selectedRepo.fullName}/commit/${commitSha}${
+        `Pushed commit [${commit.shortId}] to https://github.com/${selectedRepo.fullName}/commit/${commitSha}${
           isForce ? ' (squashed rewound commits)' : ''
         }`
       );
       triggerAlert(
         'Commit Published',
-        `Successfully published commit [${commit.shortId}] on ${activeBranch}. All workspace files were preserved and published.`,
+        `Published commit [${commit.shortId}] on ${activeBranch}.`,
         'success'
       );
     } catch (err: any) {
@@ -2253,9 +2309,28 @@ export default function App() {
               {t.appName}
             </span>
             <span className="text-[var(--md-sys-color-outline-variant)] shrink-0">/</span>
-            <span className="text-[11px] font-mono text-[var(--md-sys-color-on-surface-variant)] truncate min-w-0">
-              {selectedRepo?.name || 'repo'}
-            </span>
+            {selectedRepo &&
+            !selectedRepo.fullName.startsWith('workspace/') &&
+            ((selectedRepo.htmlUrl && selectedRepo.htmlUrl !== '#') || selectedRepo.fullName.includes('/')) ? (
+              <a
+                href={
+                  selectedRepo.htmlUrl && selectedRepo.htmlUrl !== '#'
+                    ? selectedRepo.htmlUrl
+                    : `https://github.com/${selectedRepo.fullName}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`Open ${selectedRepo.fullName} on GitHub`}
+                className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:underline truncate min-w-0 transition-colors"
+              >
+                <span className="truncate">{selectedRepo.name}</span>
+                <M3Icon name="open_in_new" size={11} className="shrink-0 opacity-75" />
+              </a>
+            ) : (
+              <span className="text-[11px] font-mono text-[var(--md-sys-color-on-surface-variant)] truncate min-w-0">
+                {selectedRepo?.name || 'repo'}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -2397,6 +2472,7 @@ export default function App() {
                 onLoadRepoFiles={handleLoadRepoFilesExplicit}
                 onCancelRepoLoad={() => cancelActiveRepoLoad('Cancelled repository asset download.')}
                 onCreateRepo={handleCreateRepo}
+                onToggleRepoVisibility={handleToggleRepoVisibility}
                 onSwitchBranch={handleSwitchBranch}
                 onCreateBranch={handleCreateBranch}
                 onCommitAndPush={handleCommitAndPush}
@@ -2589,9 +2665,28 @@ export default function App() {
 
           <div className="hidden sm:flex items-center gap-1.5 text-[var(--md-sys-color-on-surface-variant)] min-w-0">
             <span className="text-[var(--md-sys-color-outline-variant)]">/</span>
-            <span className="text-[var(--md-sys-color-on-surface)] font-mono font-medium truncate max-w-[180px]">
-              {selectedRepo?.name || 'local-workspace'}
-            </span>
+            {selectedRepo &&
+            !selectedRepo.fullName.startsWith('workspace/') &&
+            ((selectedRepo.htmlUrl && selectedRepo.htmlUrl !== '#') || selectedRepo.fullName.includes('/')) ? (
+              <a
+                href={
+                  selectedRepo.htmlUrl && selectedRepo.htmlUrl !== '#'
+                    ? selectedRepo.htmlUrl
+                    : `https://github.com/${selectedRepo.fullName}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`Open ${selectedRepo.fullName} on GitHub`}
+                className="inline-flex items-center gap-1 text-[var(--md-sys-color-on-surface)] hover:text-[var(--md-sys-color-primary)] hover:underline font-mono font-medium truncate max-w-[200px] transition-colors"
+              >
+                <span className="truncate">{selectedRepo.name}</span>
+                <M3Icon name="open_in_new" size={12} className="shrink-0 opacity-75" />
+              </a>
+            ) : (
+              <span className="text-[var(--md-sys-color-on-surface)] font-mono font-medium truncate max-w-[180px]">
+                {selectedRepo?.name || 'local-workspace'}
+              </span>
+            )}
             <span className="text-[var(--md-sys-color-outline-variant)]">/</span>
             <span className="text-[var(--md-sys-color-on-secondary-container)] font-mono text-[11px] bg-[var(--md-sys-color-secondary-container)] px-2 py-0.5 rounded-full font-semibold shrink-0">
               {activeBranch}
@@ -2827,6 +2922,7 @@ export default function App() {
                 onLoadRepoFiles={handleLoadRepoFilesExplicit}
                 onCancelRepoLoad={() => cancelActiveRepoLoad('Cancelled repository asset download.')}
                 onCreateRepo={handleCreateRepo}
+                onToggleRepoVisibility={handleToggleRepoVisibility}
                 onSwitchBranch={handleSwitchBranch}
                 onCreateBranch={handleCreateBranch}
                 onCommitAndPush={handleCommitAndPush}
@@ -3301,9 +3397,21 @@ function AnimatedTokenRecoveryModal({
               <M3Icon name="commit" size={14} />
               <span>Pending commit ready to retry:</span>
             </div>
-            <div className="text-xs font-mono text-[var(--md-sys-color-on-surface)] truncate">
-              {pendingCommitMessage}
-            </div>
+            {(() => {
+              const parsed = parseCommitMessage(pendingCommitMessage);
+              return (
+                <div className="space-y-1">
+                  <div className="text-xs font-mono text-[var(--md-sys-color-on-surface)] truncate">
+                    {parsed.title}
+                  </div>
+                  {parsed.description && (
+                    <div className="text-[11px] font-mono text-[var(--md-sys-color-on-surface-variant)] whitespace-pre-wrap line-clamp-3">
+                      {parsed.description}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             <label className="flex items-center gap-2 text-[11px] text-[var(--md-sys-color-on-surface)] cursor-pointer select-none pt-0.5">
               <input
                 type="checkbox"

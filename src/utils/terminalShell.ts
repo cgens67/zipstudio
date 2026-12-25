@@ -1053,7 +1053,7 @@ async function runSingleCommand(
       }
       return ok(
         [
-          'ZipStudio Interactive Shell — Supported Commands:',
+          'ZipStudio Shell supported commands:',
           '  Navigation & Files:',
           '    pwd, cd [dir|-], ls [-l -a -R], tree [-L n], mkdir [-p], touch,',
           '    cp [-r], mv, rm [-rf], rmdir, stat, du [-sh], open/code <file>',

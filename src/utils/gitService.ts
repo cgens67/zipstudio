@@ -20,6 +20,7 @@ export interface GitCommit {
   id: string;
   shortId: string;
   message: string;
+  description?: string;
   author: {
     name: string;
     email: string;
@@ -396,10 +397,14 @@ export function createCommit(
   filesChanged = 1
 ): GitCommit {
   const id = Array.from({ length: 40 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+  const rawLines = message.replace(/\r\n/g, '\n').split('\n');
+  const title = rawLines[0]?.trim() || 'Commit';
+  const desc = rawLines.slice(1).join('\n').trim();
   return {
     id,
     shortId: id.substring(0, 7),
-    message,
+    message: title,
+    ...(desc ? { description: desc } : {}),
     author: {
       name: authorName,
       email: authorEmail,
@@ -551,7 +556,7 @@ export class GitHubApiClient {
     if (!this.token) {
       throw new GitHubApiError(
         401,
-        'Bad credentials — GitHub token is missing or empty. Please reconnect with a valid Personal Access Token (PAT) or OAuth sign-in.',
+        'Bad credentials. GitHub token is missing or empty. Reconnect with a valid Personal Access Token (PAT) or OAuth sign-in.',
         'Bad credentials'
       );
     }
@@ -616,7 +621,7 @@ export class GitHubApiClient {
         if (res.status === 401) {
           throw new GitHubApiError(
             401,
-            `${rawMsg}. Your GitHub token may have expired, been revoked, or been copied with extra characters. Reconnect with a fresh token below — your local files stay preserved.`,
+            `${rawMsg}. Your GitHub token may have expired, been revoked, or include extra characters. Reconnect with a new token below; your local files stay saved.`,
             rawMsg,
             errorBody?.documentation_url
           );
@@ -698,6 +703,25 @@ export class GitHubApiClient {
     };
   }
 
+  async updateRepoVisibility(owner: string, repo: string, isPrivate: boolean): Promise<GitHubRepo> {
+    const data: any = await this.request(`/repos/${owner}/${repo}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        private: isPrivate,
+      }),
+    });
+    return {
+      id: data.id,
+      name: data.name,
+      fullName: data.full_name,
+      description: data.description,
+      defaultBranch: data.default_branch || 'main',
+      private: Boolean(data.private),
+      htmlUrl: data.html_url,
+      updatedAt: data.updated_at,
+    };
+  }
+
   async getBranches(owner: string, repo: string, signal?: AbortSignal): Promise<string[]> {
     const data: any[] = await this.request(`/repos/${owner}/${repo}/branches?per_page=100`, { signal });
     return data.map((b) => b.name);
@@ -758,23 +782,30 @@ export class GitHubApiClient {
         const data: any[] = await this.request(`/repos/${owner}/${repo}/commits${query}`, { signal });
         if (!Array.isArray(data) || data.length === 0) break;
 
-        const mapped: GitCommit[] = data.map((item: any) => ({
-          id: item.sha,
-          shortId: item.sha.substring(0, 7),
-          message: item.commit?.message?.split('\n')[0] || 'Commit',
-          author: {
-            name: item.commit?.author?.name || item.author?.login || 'Developer',
-            email: item.commit?.author?.email || 'dev@example.com',
-            avatarUrl:
-              item.author?.avatar_url ||
-              `https://api.dicebear.com/7.x/bottts/svg?seed=${item.commit?.author?.name || 'Developer'}`,
-          },
-          timestamp: new Date(
-            item.commit?.author?.date || item.commit?.committer?.date || Date.now()
-          ).getTime(),
-          branch: branch || 'main',
-          filesChanged: item.stats?.total || 1,
-        }));
+        const mapped: GitCommit[] = data.map((item: any) => {
+          const rawMsg = String(item.commit?.message || 'Commit').replace(/\r\n/g, '\n');
+          const lines = rawMsg.split('\n');
+          const subject = lines[0]?.trim() || 'Commit';
+          const body = lines.slice(1).join('\n').trim();
+          return {
+            id: item.sha,
+            shortId: item.sha.substring(0, 7),
+            message: subject,
+            ...(body ? { description: body } : {}),
+            author: {
+              name: item.commit?.author?.name || item.author?.login || 'Developer',
+              email: item.commit?.author?.email || 'dev@example.com',
+              avatarUrl:
+                item.author?.avatar_url ||
+                `https://api.dicebear.com/7.x/bottts/svg?seed=${item.commit?.author?.name || 'Developer'}`,
+            },
+            timestamp: new Date(
+              item.commit?.author?.date || item.commit?.committer?.date || Date.now()
+            ).getTime(),
+            branch: branch || 'main',
+            filesChanged: item.stats?.total || 1,
+          };
+        });
 
         allCommits.push(...mapped);
         if (data.length < perPage) break;

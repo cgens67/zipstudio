@@ -189,6 +189,28 @@ export function applyCommitTemplateToMessage(
 }
 
 /**
+ * Combines a commit title (subject line) and an optional extended description
+ * using standard Git formatting (`<title>\n\n<description>`).
+ */
+export function composeCommitMessage(title: string, description?: string): string {
+  const cleanTitle = title.replace(/[\r\n]+/g, ' ').trim();
+  const cleanDesc = (description || '').replace(/\r\n/g, '\n').trim();
+  if (!cleanTitle) return '';
+  return cleanDesc ? `${cleanTitle}\n\n${cleanDesc}` : cleanTitle;
+}
+
+/**
+ * Splits a full Git commit message into its single-line title and optional body description.
+ */
+export function parseCommitMessage(fullMessage: string): { title: string; description: string } {
+  const normalized = (fullMessage || '').replace(/\r\n/g, '\n');
+  const lines = normalized.split('\n');
+  const title = (lines[0] || '').trim();
+  const description = lines.slice(1).join('\n').trim();
+  return { title, description };
+}
+
+/**
  * Extracts relevant scope suggestions from modified diffs, recent commit history, and common defaults.
  */
 export function extractSuggestedScopes(

@@ -492,4 +492,76 @@ test('GitHubApiClient.fetchRepoTree decodes UTF-8 cleanly and reuses blob cache 
   }
 });
 
+test('createCommit and GitHubApiClient.getRepoCommits parse title and extended description', async () => {
+  const localCommit = createCommit('feat(ui): header link\n\nOpen active repo on GitHub.', 'main', 'Alex');
+  assert.equal(localCommit.message, 'feat(ui): header link');
+  assert.equal(localCommit.description, 'Open active repo on GitHub.');
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    return new Response(
+      JSON.stringify([
+        {
+          sha: '1234567890abcdef1234567890abcdef12345678',
+          commit: {
+            message: 'fix(git): support commit descriptions\n\nKeep commit body intact in history.',
+            author: { name: 'cgens67', email: 'c@example.com', date: '2026-12-25T00:00:00Z' },
+          },
+          stats: { total: 2 },
+        },
+      ]),
+      { status: 200 }
+    );
+  }) as typeof fetch;
+
+  try {
+    const client = new GitHubApiClient('valid-token');
+    const commits = await client.getRepoCommits('cgens67', 'avidtune', 'main', 10);
+    assert.equal(commits.length, 1);
+    assert.equal(commits[0].message, 'fix(git): support commit descriptions');
+    assert.equal(commits[0].description, 'Keep commit body intact in history.');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('GitHubApiClient.updateRepoVisibility patches repository private flag on GitHub', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; method?: string; body: any }> = [];
+
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    calls.push({ url: String(url), method: init?.method, body });
+    return new Response(
+      JSON.stringify({
+        id: 42,
+        name: 'avidtune',
+        full_name: 'cgens67/avidtune',
+        description: 'Audio app',
+        default_branch: 'main',
+        private: Boolean(body.private),
+        html_url: 'https://github.com/cgens67/avidtune',
+        updated_at: '2026-12-25T01:00:00Z',
+      }),
+      { status: 200 }
+    );
+  }) as typeof fetch;
+
+  try {
+    const client = new GitHubApiClient('valid-token');
+    const privRepo = await client.updateRepoVisibility('cgens67', 'avidtune', true);
+    assert.equal(calls[0].method, 'PATCH');
+    assert.equal(calls[0].url, 'https://api.github.com/repos/cgens67/avidtune');
+    assert.equal(calls[0].body.private, true);
+    assert.equal(privRepo.private, true);
+    assert.equal(privRepo.htmlUrl, 'https://github.com/cgens67/avidtune');
+
+    const pubRepo = await client.updateRepoVisibility('cgens67', 'avidtune', false);
+    assert.equal(calls[1].body.private, false);
+    assert.equal(pubRepo.private, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 

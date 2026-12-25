@@ -16,8 +16,8 @@ export interface StarterTemplate {
 export const STARTER_TEMPLATES: StarterTemplate[] = [
   {
     id: 'material3-expressive',
-    name: 'Material 3 Expressive Web App',
-    description: 'Modern interactive application showcasing Material 3 Expressive tokens, animations, and typography.',
+    name: 'Starter Web App',
+    description: 'Interactive HTML, CSS, and JavaScript starter with theme and log controls.',
     category: 'Web App',
     files: {
       'index.html': {
@@ -28,7 +28,7 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Material 3 Expressive Experience</title>
+  <title>Starter App</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,1,0..200" />
 </head>
@@ -36,11 +36,11 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
   <div class="m3-app-container">
     <header class="m3-top-bar">
       <div class="m3-brand">
-        <span class="material-symbols-rounded">auto_awesome</span>
-        <h1>Expressive Studio</h1>
+        <span class="material-symbols-rounded">code</span>
+        <h1>Starter App</h1>
       </div>
       <div class="m3-actions">
-        <button id="themeToggle" class="m3-icon-btn" aria-label="Toggle Theme">
+        <button id="themeToggle" class="m3-icon-btn" aria-label="Toggle theme">
           <span class="material-symbols-rounded">dark_mode</span>
         </button>
       </div>
@@ -48,17 +48,17 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
 
     <main class="m3-content">
       <section class="m3-hero-card">
-        <span class="m3-badge">Material 3 Expressive</span>
-        <h2>Build, Edit, Preview & Export</h2>
-        <p>Extract any .zip archive directly in the browser, tweak code in real time, and synchronize to GitHub with full branch management.</p>
+        <span class="m3-badge">Workspace starter</span>
+        <h2>Build, edit, preview, and export</h2>
+        <p>Unpack a .zip archive in your browser, edit source files with preview updates, and push branches to GitHub.</p>
         <div class="m3-button-row">
           <button id="primaryBtn" class="m3-filled-btn">
             <span class="material-symbols-rounded">rocket_launch</span>
-            Explore Features
+            Run sample
           </button>
           <button id="secondaryBtn" class="m3-tonal-btn">
             <span class="material-symbols-rounded">code</span>
-            View Source
+            View source
           </button>
         </div>
       </section>
@@ -68,15 +68,15 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
           <div class="m3-card-icon">
             <span class="material-symbols-rounded">folder_zip</span>
           </div>
-          <h3>Client-Side Zip Unpacking</h3>
-          <p>Extracts archives into memory instantaneously with 100% privacy—no server upload required.</p>
+          <h3>Local zip unpacking</h3>
+          <p>Extracts archives into browser memory without uploading files to a server.</p>
           <div class="m3-card-stat">
             <span id="clickCounter" class="stat-num">0</span>
-            <span class="stat-label">Interactions</span>
+            <span class="stat-label">Clicks</span>
           </div>
           <button id="counterBtn" class="m3-outlined-btn">
             <span class="material-symbols-rounded">touch_app</span>
-            Interact
+            Increment
           </button>
         </div>
 
@@ -84,11 +84,11 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
           <div class="m3-card-icon">
             <span class="material-symbols-rounded">terminal</span>
           </div>
-          <h3>Real-Time Terminal</h3>
-          <p>Inspect preview console logs, run virtual terminal commands, and review system diagnostics.</p>
+          <h3>Terminal and logs</h3>
+          <p>Read preview console output, run shell commands, and inspect file diagnostics.</p>
           <button id="logBtn" class="m3-outlined-btn">
             <span class="material-symbols-rounded">bug_report</span>
-            Log Test Message
+            Log message
           </button>
         </div>
 
@@ -96,18 +96,18 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
           <div class="m3-card-icon">
             <span class="material-symbols-rounded">sync</span>
           </div>
-          <h3>GitHub Version Control</h3>
-          <p>Switch branches, inspect git diffs, review pull requests, and commit your changes securely via OAuth.</p>
+          <h3>GitHub sync</h3>
+          <p>Switch branches, inspect diffs, review pull requests, and commit changes.</p>
           <button id="statusBtn" class="m3-outlined-btn">
             <span class="material-symbols-rounded">check_circle</span>
-            Check Git Status
+            Check status
           </button>
         </div>
       </section>
     </main>
 
     <footer class="m3-footer">
-      <p>Crafted with Material 3 Expressive & Google Material Symbols Rounded (FILL 1)</p>
+      <p>Icons by Material Symbols Rounded</p>
     </footer>
   </div>
 
@@ -398,7 +398,7 @@ body {
  * Interactive handlers, console messaging, and theme management
  */
 
-console.log("🚀 Expressive Studio initialized! Ready for development.");
+console.log("Starter app loaded.");
 
 let count = 0;
 const clickCounter = document.getElementById("clickCounter");
@@ -419,8 +419,8 @@ if (counterBtn && clickCounter) {
 // Log test button
 if (logBtn) {
   logBtn.addEventListener("click", () => {
-    console.info("[Info] Inspecting preview runtime state: OK");
-    console.warn("[Warning] Simulated performance check: Render time is 4.2ms");
+    console.info("[Info] Preview state: OK");
+    console.warn("[Warning] Sample timing check: 4.2ms");
   });
 }
 
@@ -439,11 +439,11 @@ if (themeToggle) {
     if (isDark) {
       document.body.style.backgroundColor = "#121316";
       document.body.style.color = "#e2e2e6";
-      console.log("[Theme] Switched to Material Dark theme");
+      console.log("[Theme] Switched to Dark theme");
     } else {
       document.body.style.backgroundColor = "#fdfcff";
       document.body.style.color = "#1a1c1e";
-      console.log("[Theme] Switched to Material Light theme");
+      console.log("[Theme] Switched to Light theme");
     }
   });
 }
@@ -455,16 +455,16 @@ if (themeToggle) {
       'README.md': {
         path: 'README.md',
         name: 'README.md',
-        content: `# Material 3 Expressive Project
+        content: `# Starter Project
 
-This project was extracted directly in the browser using ZipStudio.
+This project opens in the browser using ZipStudio.
 
-## Features Included
-- **Material 3 Expressive Styling**: Built with modern tokens, elevation, and rounded design.
-- **Google Material Symbols**: Uses the rounded filled version with variable fonts.
-- **Interactive JavaScript**: Full live console messaging and event handling.
-- **Instant Preview**: Changes in the editor reflect automatically in the preview window.
-- **Version Control Ready**: Synchronize, commit, and branch directly to GitHub.
+## Included
+
+- HTML, CSS, and JavaScript files you can edit side by side with the preview pane.
+- Material Symbols Rounded icons via Google Fonts.
+- Sample buttons wired to console log output and theme switching.
+- GitHub branch and commit controls in the Source Control panel.
 `,
         isBinary: false,
         size: 600,
@@ -474,8 +474,8 @@ This project was extracted directly in the browser using ZipStudio.
   },
   {
     id: 'arcade-game',
-    name: 'HTML5 Retro Arcade Canvas Game',
-    description: 'A smooth 60 FPS playable arcade game using HTML5 Canvas, keyboard controls, and particle effects.',
+    name: 'Arcade Canvas Game',
+    description: 'Canvas shooter with keyboard movement and collision detection.',
     category: 'Game',
     files: {
       'index.html': {
