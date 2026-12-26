@@ -165,15 +165,25 @@ export class GitHubApiError extends Error {
   status: number;
   isAuthError: boolean;
   isPermissionError: boolean;
+  isRateLimitError: boolean;
+  retryAfterSeconds?: number;
   rawMessage: string;
   documentationUrl?: string;
 
-  constructor(status: number, message: string, rawMessage?: string, documentationUrl?: string) {
+  constructor(
+    status: number,
+    message: string,
+    rawMessage?: string,
+    documentationUrl?: string,
+    options?: { isRateLimitError?: boolean; retryAfterSeconds?: number }
+  ) {
     super(message);
     this.name = 'GitHubApiError';
     this.status = status;
     this.isAuthError = status === 401;
-    this.isPermissionError = status === 403;
+    this.isRateLimitError = Boolean(options?.isRateLimitError) || status === 429;
+    this.isPermissionError = status === 403 && !this.isRateLimitError;
+    this.retryAfterSeconds = options?.retryAfterSeconds;
     this.rawMessage = rawMessage || message;
     this.documentationUrl = documentationUrl;
   }
@@ -423,11 +433,26 @@ export interface RepoLoadProgress {
   currentFile: string;
 }
 
+export interface CommitPushProgress {
+  phase: 'preparing' | 'uploading' | 'rate_limit' | 'finalizing';
+  uploaded: number;
+  total: number;
+  reusedCount: number;
+  currentFile: string;
+  estimatedSecondsRemaining: number;
+  rateLimitWaitSeconds?: number;
+  detail?: string;
+}
+
 export interface CommitPushOptions {
   existingBaseFiles?: Record<string, VFileRef>;
+  signal?: AbortSignal;
+  onProgress?: (progress: CommitPushProgress) => void;
+  minBlobDelayMs?: number;
 }
 
 const utf8TextDecoder = new TextDecoder('utf-8', { fatal: true });
+const utf8TextEncoder = new TextEncoder();
 
 function encodeGitRefPath(ref: string): string {
   return ref
@@ -443,6 +468,26 @@ function decodeBase64ToBytes(cleanBase64: string): Uint8Array {
     bytes[i] = binaryString.charCodeAt(i);
   }
   return bytes;
+}
+
+async function computeGitBlobSha1Hex(bytes: Uint8Array): Promise<string | null> {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return null;
+  try {
+    const header = utf8TextEncoder.encode(`blob ${bytes.length}\0`);
+    const payload = new Uint8Array(header.length + bytes.length);
+    payload.set(header, 0);
+    payload.set(bytes, header.length);
+    const digest = await subtle.digest('SHA-1', payload);
+    const hashBytes = new Uint8Array(digest);
+    let hex = '';
+    for (let i = 0; i < hashBytes.length; i++) {
+      hex += hashBytes[i].toString(16).padStart(2, '0');
+    }
+    return hex;
+  } catch {
+    return null;
+  }
 }
 
 function hasNullByteSample(bytes: Uint8Array): boolean {
@@ -467,6 +512,56 @@ function isTransientNetworkError(err: unknown): boolean {
   );
 }
 
+function isGitHubRateLimitResponse(
+  status: number,
+  rawMsg: string,
+  headers?: Headers
+): boolean {
+  if (status === 429) return true;
+  if (status !== 403) return false;
+  const msgLower = rawMsg.toLowerCase();
+  if (
+    msgLower.includes('secondary rate limit') ||
+    msgLower.includes('rate limit exceeded') ||
+    msgLower.includes('abuse detection') ||
+    msgLower.includes('wait a few minutes')
+  ) {
+    return true;
+  }
+  const retryAfter = headers?.get?.('retry-after');
+  if (retryAfter) return true;
+  const remaining = headers?.get?.('x-ratelimit-remaining');
+  if (remaining === '0') return true;
+  return false;
+}
+
+function parseRetryAfterMs(headers: Headers | undefined): number | undefined {
+  if (!headers?.get) return undefined;
+  const retryAfter = headers.get('retry-after');
+  if (retryAfter) {
+    const secs = Number(retryAfter);
+    if (Number.isFinite(secs) && secs >= 0) {
+      return Math.min(90_000, Math.max(1000, Math.ceil(secs * 1000)));
+    }
+    const targetMs = Date.parse(retryAfter);
+    if (Number.isFinite(targetMs)) {
+      return Math.min(90_000, Math.max(1000, targetMs - Date.now()));
+    }
+  }
+  const remaining = headers.get('x-ratelimit-remaining');
+  const reset = headers.get('x-ratelimit-reset');
+  if (remaining === '0' && reset) {
+    const resetEpochSec = Number(reset);
+    if (Number.isFinite(resetEpochSec)) {
+      const deltaMs = resetEpochSec * 1000 - Date.now();
+      if (deltaMs > 0) {
+        return Math.min(90_000, Math.max(1000, deltaMs));
+      }
+    }
+  }
+  return undefined;
+}
+
 /**
  * Client for GitHub REST API calls using Personal Access Token or OAuth Bearer.
  */
@@ -481,9 +576,14 @@ export class GitHubApiClient {
 
   private token: string;
   private lastScopes: string[] = [];
+  private rateLimitBaseDelayMs: number;
 
-  constructor(token: string) {
+  constructor(token: string, options?: { rateLimitBaseDelayMs?: number }) {
     this.token = sanitizeGitHubToken(token);
+    this.rateLimitBaseDelayMs =
+      typeof options?.rateLimitBaseDelayMs === 'number' && options.rateLimitBaseDelayMs >= 0
+        ? options.rateLimitBaseDelayMs
+        : 4500;
   }
 
   private static readBlobCache(
@@ -550,7 +650,12 @@ export class GitHubApiClient {
     });
   }
 
-  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit & {
+      onRateLimitWait?: (info: { waitMs: number; attempt: number; maxAttempts: number; message: string }) => void;
+    } = {}
+  ): Promise<T> {
     this.throwIfAborted(options.signal);
 
     if (!this.token) {
@@ -561,32 +666,37 @@ export class GitHubApiClient {
       );
     }
 
-    const maxAttempts = 3;
+    const { onRateLimitWait, ...fetchOptions } = options;
+    const isWriteRequest = Boolean(
+      fetchOptions.method &&
+        ['POST', 'PUT', 'PATCH', 'DELETE'].includes(fetchOptions.method.toUpperCase())
+    );
+    const maxAttempts = isWriteRequest ? 5 : 3;
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      this.throwIfAborted(options.signal);
+      this.throwIfAborted(fetchOptions.signal);
 
       let res: Response;
       try {
         res = await fetch(`https://api.github.com${endpoint}`, {
-          ...options,
+          ...fetchOptions,
           headers: {
             Accept: 'application/vnd.github+json',
             'X-GitHub-Api-Version': '2022-11-28',
             Authorization: `Bearer ${this.token}`,
             'Content-Type': 'application/json',
-            ...(options.headers || {}),
+            ...(fetchOptions.headers || {}),
           },
         });
       } catch (err: any) {
-        if (err?.name === 'AbortError' || options.signal?.aborted) {
+        if (err?.name === 'AbortError' || fetchOptions.signal?.aborted) {
           throw err;
         }
         lastError = err;
         if (attempt < maxAttempts && isTransientNetworkError(err)) {
           const backoffMs = 250 * attempt + Math.floor(Math.random() * 120);
-          await this.sleepWithAbort(backoffMs, options.signal);
+          await this.sleepWithAbort(backoffMs, fetchOptions.signal);
           continue;
         }
         const rawMsg = err?.message || 'Failed to fetch';
@@ -597,7 +707,7 @@ export class GitHubApiClient {
         );
       }
 
-      this.throwIfAborted(options.signal);
+      this.throwIfAborted(fetchOptions.signal);
 
       const scopesHeader = res.headers?.get?.('x-oauth-scopes');
       if (scopesHeader) {
@@ -611,7 +721,7 @@ export class GitHubApiClient {
         // Retry transient 502/503/504 gateway errors automatically
         if (attempt < maxAttempts && (res.status === 502 || res.status === 503 || res.status === 504)) {
           const backoffMs = 300 * attempt + Math.floor(Math.random() * 150);
-          await this.sleepWithAbort(backoffMs, options.signal);
+          await this.sleepWithAbort(backoffMs, fetchOptions.signal);
           continue;
         }
 
@@ -626,6 +736,40 @@ export class GitHubApiClient {
             errorBody?.documentation_url
           );
         }
+
+        const isRateLimit = isGitHubRateLimitResponse(res.status, rawMsg, res.headers);
+        if (isRateLimit) {
+          const headerDelayMs = parseRetryAfterMs(res.headers);
+          const exponentialMs =
+            this.rateLimitBaseDelayMs === 0
+              ? 0
+              : Math.min(60_000, this.rateLimitBaseDelayMs * Math.pow(2, attempt - 1)) +
+                Math.floor(Math.random() * Math.min(1000, this.rateLimitBaseDelayMs * 0.25));
+          const waitMs = headerDelayMs ?? exponentialMs;
+
+          if (attempt < maxAttempts) {
+            onRateLimitWait?.({
+              waitMs,
+              attempt,
+              maxAttempts,
+              message: rawMsg,
+            });
+            if (waitMs > 0) {
+              await this.sleepWithAbort(waitMs, fetchOptions.signal);
+            }
+            continue;
+          }
+
+          const retryAfterSeconds = Math.max(1, Math.ceil(waitMs / 1000));
+          throw new GitHubApiError(
+            res.status,
+            `${rawMsg} GitHub temporarily throttled upload requests. Wait about a minute before trying again; your workspace changes remain saved locally.`,
+            rawMsg,
+            errorBody?.documentation_url,
+            { isRateLimitError: true, retryAfterSeconds }
+          );
+        }
+
         if (res.status === 403) {
           throw new GitHubApiError(
             403,
@@ -1036,26 +1180,102 @@ export class GitHubApiClient {
     forcePush = false,
     options?: CommitPushOptions
   ): Promise<string> {
+    const signal = options?.signal;
+    const onProgress = options?.onProgress;
+    this.throwIfAborted(signal);
+
     const encodedBranch = encodeGitRefPath(branch);
     const existingBaseFiles = options?.existingBaseFiles;
-
-    // 1. Classify files: reuse existing intact SHAs, offload large text/binary blobs to /git/blobs, inline small text
     const entries = Object.entries(changedFiles);
-    const blobUploads: Array<{
+
+    onProgress?.({
+      phase: 'preparing',
+      uploaded: 0,
+      total: entries.length,
+      reusedCount: 0,
+      currentFile: '',
+      estimatedSecondsRemaining: 0,
+      detail: 'Resolving repository state and checking unchanged files...',
+    });
+
+    // 1. Resolve parent commit & base tree first (read-only GETs) so we can match remote blob SHAs
+    let parentCommitSha = parentCommitShaOverride;
+    if (!parentCommitSha) {
+      const refData: any = await this.request(
+        `/repos/${owner}/${repo}/git/ref/heads/${encodedBranch}`,
+        { signal }
+      );
+      parentCommitSha = refData?.object?.sha;
+    }
+    if (!parentCommitSha) {
+      throw new GitHubApiError(
+        422,
+        `Could not resolve HEAD commit SHA for branch "${branch}". Ensure the branch exists on GitHub.`,
+        'Missing parent commit SHA'
+      );
+    }
+
+    const commitData: any = await this.request(
+      `/repos/${owner}/${repo}/git/commits/${parentCommitSha}`,
+      { signal }
+    );
+    const baseTreeSha = commitData?.tree?.sha;
+    if (!baseTreeSha) {
+      throw new GitHubApiError(
+        422,
+        `Could not resolve base tree SHA for commit ${parentCommitSha.substring(0, 7)}.`,
+        'Missing tree SHA'
+      );
+    }
+
+    // Fetch existing remote tree once to skip uploading unchanged files after ZIP imports
+    const remoteBlobShaSet = new Set<string>();
+    const remotePathToSha = new Map<string, string>();
+    if (entries.length > 0) {
+      try {
+        const remoteTree: any = await this.request(
+          `/repos/${owner}/${repo}/git/trees/${baseTreeSha}?recursive=1`,
+          { signal }
+        );
+        if (remoteTree?.tree && Array.isArray(remoteTree.tree)) {
+          for (const item of remoteTree.tree) {
+            if (item?.type === 'blob' && item.sha) {
+              remoteBlobShaSet.add(item.sha);
+              if (item.path) remotePathToSha.set(item.path, item.sha);
+            }
+          }
+        }
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || signal?.aborted || isGitHubAuthError(err)) {
+          throw err;
+        }
+        // Optional optimization; proceed normally if tree lookup fails
+      }
+    }
+
+    this.throwIfAborted(signal);
+
+    // 2. Classify files: reuse remote SHAs (either cached or matched via SHA-1), inline small text, offload large/binary blobs
+    interface BlobUploadCandidate {
       path: string;
       mode: string;
       payloadContent: string;
       encoding: 'base64' | 'utf-8';
       byteSize: number;
-    }> = [];
+      dedupeKey: string;
+    }
+
+    const candidateBlobs: BlobUploadCandidate[] = [];
     const existingShaEntries: Array<{ path: string; mode: string; sha: string }> = [];
     const inlineTextEntries: Array<{ path: string; mode: string; content: string }> = [];
 
     let inlineTextBytes = 0;
     const LARGE_SINGLE_TEXT_LIMIT = 128 * 1024;
-    const MAX_INLINE_TREE_BYTES = 1.2 * 1024 * 1024;
+    const MAX_INLINE_TREE_BYTES = 2.4 * 1024 * 1024;
+    let reusedCount = 0;
 
     for (const [filePath, file] of entries) {
+      this.throwIfAborted(signal);
       const ext = (file.name.split('.').pop() || '').toLowerCase();
       const mode =
         file.mode ||
@@ -1064,60 +1284,83 @@ export class GitHubApiClient {
           : '100644');
       const isBin = file.isBinary || isBinaryExtension(ext) || file.content.startsWith('data:');
 
-      // Reuse remote Git blob SHA whenever unchanged content matches existing base SHA
+      // Fast path: reuse intact SHA recorded when loading remote branch
       const baseMatch = existingBaseFiles?.[filePath];
       if (file.sha && baseMatch?.sha === file.sha && baseMatch.content === file.content) {
         existingShaEntries.push({ path: filePath, mode, sha: file.sha });
+        reusedCount++;
         continue;
       }
 
       if (isBin) {
+        let base64Data = '';
+        let byteSize = 0;
         if (file.content.startsWith('data:')) {
           const commaIndex = file.content.indexOf(',');
-          const base64Data = commaIndex >= 0 ? file.content.substring(commaIndex + 1) : '';
-          blobUploads.push({
-            path: filePath,
-            mode,
-            payloadContent: base64Data,
-            encoding: 'base64',
-            byteSize: Math.ceil((base64Data.length * 3) / 4),
-          });
+          base64Data = commaIndex >= 0 ? file.content.substring(commaIndex + 1) : '';
+          byteSize = Math.ceil((base64Data.length * 3) / 4);
         } else if (
           file.content &&
           /^[A-Za-z0-9+/=\r\n]+$/.test(file.content.trim()) &&
           file.content.trim().length % 4 === 0
         ) {
-          const cleaned = file.content.trim();
-          blobUploads.push({
-            path: filePath,
-            mode,
-            payloadContent: cleaned,
-            encoding: 'base64',
-            byteSize: Math.ceil((cleaned.length * 3) / 4),
-          });
+          base64Data = file.content.trim();
+          byteSize = Math.ceil((base64Data.length * 3) / 4);
         } else if (file.sha) {
           existingShaEntries.push({ path: filePath, mode, sha: file.sha });
-        } else {
-          blobUploads.push({
-            path: filePath,
-            mode,
-            payloadContent: '',
-            encoding: 'base64',
-            byteSize: 0,
-          });
+          reusedCount++;
+          continue;
         }
+
+        let computedSha: string | null = null;
+        if (remoteBlobShaSet.size > 0 || entries.length > 5) {
+          try {
+            const rawBytes = base64Data ? decodeBase64ToBytes(base64Data.replace(/\s/g, '')) : new Uint8Array(0);
+            computedSha = await computeGitBlobSha1Hex(rawBytes);
+          } catch {
+            computedSha = null;
+          }
+        }
+
+        if (computedSha && remoteBlobShaSet.has(computedSha)) {
+          existingShaEntries.push({ path: filePath, mode, sha: computedSha });
+          reusedCount++;
+          continue;
+        }
+
+        candidateBlobs.push({
+          path: filePath,
+          mode,
+          payloadContent: base64Data,
+          encoding: 'base64',
+          byteSize,
+          dedupeKey: computedSha || `b64:${byteSize}:${filePath}`,
+        });
       } else {
+        // Compute Git blob SHA-1 for text files when checking against existing remote tree
+        let computedSha: string | null = null;
+        if (remoteBlobShaSet.size > 0 || entries.length > 5) {
+          const rawBytes = utf8TextEncoder.encode(file.content);
+          computedSha = await computeGitBlobSha1Hex(rawBytes);
+          if (computedSha && remoteBlobShaSet.has(computedSha)) {
+            existingShaEntries.push({ path: filePath, mode, sha: computedSha });
+            reusedCount++;
+            continue;
+          }
+        }
+
         const textLen = file.content.length;
         if (
           textLen > LARGE_SINGLE_TEXT_LIMIT ||
           inlineTextBytes + textLen > MAX_INLINE_TREE_BYTES
         ) {
-          blobUploads.push({
+          candidateBlobs.push({
             path: filePath,
             mode,
             payloadContent: file.content,
             encoding: 'utf-8',
             byteSize: textLen,
+            dedupeKey: computedSha || `txt:${textLen}:${filePath}`,
           });
         } else {
           inlineTextBytes += textLen;
@@ -1126,86 +1369,116 @@ export class GitHubApiClient {
       }
     }
 
-    // 2. Run branch/commit SHA resolution IN PARALLEL with content-addressed blob uploads
-    const resolveBaseTreePromise = (async () => {
-      let parentCommitSha = parentCommitShaOverride;
-      if (!parentCommitSha) {
-        const refData: any = await this.request(
-          `/repos/${owner}/${repo}/git/ref/heads/${encodedBranch}`
-        );
-        parentCommitSha = refData?.object?.sha;
+    // Group candidate blobs by content SHA/key so identical files upload only once
+    const uniqueGroups = new Map<
+      string,
+      {
+        payloadContent: string;
+        encoding: 'base64' | 'utf-8';
+        byteSize: number;
+        items: BlobUploadCandidate[];
       }
-      if (!parentCommitSha) {
-        throw new GitHubApiError(
-          422,
-          `Could not resolve HEAD commit SHA for branch "${branch}". Ensure the branch exists on GitHub.`,
-          'Missing parent commit SHA'
-        );
+    >();
+    for (const candidate of candidateBlobs) {
+      const existingGroup = uniqueGroups.get(candidate.dedupeKey);
+      if (existingGroup) {
+        existingGroup.items.push(candidate);
+      } else {
+        uniqueGroups.set(candidate.dedupeKey, {
+          payloadContent: candidate.payloadContent,
+          encoding: candidate.encoding,
+          byteSize: candidate.byteSize,
+          items: [candidate],
+        });
       }
+    }
 
-      const commitData: any = await this.request(
-        `/repos/${owner}/${repo}/git/commits/${parentCommitSha}`
-      );
-      const baseTreeSha = commitData?.tree?.sha;
-      if (!baseTreeSha) {
-        throw new GitHubApiError(
-          422,
-          `Could not resolve base tree SHA for commit ${parentCommitSha.substring(0, 7)}.`,
-          'Missing tree SHA'
-        );
-      }
-      return { parentCommitSha, baseTreeSha };
-    })();
-
+    const uploadQueue = Array.from(uniqueGroups.values()).sort((a, b) => a.byteSize - b.byteSize);
     const uploadedBlobMap = new Map<string, string>();
-    const uploadBlobsPromise = (async () => {
-      if (blobUploads.length === 0) return;
+    const totalToUpload = uploadQueue.length;
 
-      // Sort smaller blobs first, throttle multi-MB uploads to avoid connection saturation
-      blobUploads.sort((a, b) => a.byteSize - b.byteSize);
-      let nextUploadIdx = 0;
-      let activeHeavyUploads = 0;
-      const workerCount = Math.min(blobUploads.length, 10);
+    if (totalToUpload > 0) {
+      // Upload blobs SERIALLY to comply with GitHub secondary rate limits on mutative POST requests
+      const startTime = performance.now();
+      let minDelayMs =
+        options?.minBlobDelayMs !== undefined
+          ? Math.max(0, options.minBlobDelayMs)
+          : totalToUpload > 50
+          ? 320
+          : totalToUpload > 12
+          ? 160
+          : 40;
 
-      await Promise.all(
-        Array.from({ length: workerCount }, async () => {
-          while (nextUploadIdx < blobUploads.length) {
-            const idx = nextUploadIdx++;
-            if (idx >= blobUploads.length) break;
-            const item = blobUploads[idx];
-            const isHeavy = item.byteSize > 2 * 1024 * 1024;
-            while (isHeavy && activeHeavyUploads >= 2) {
-              await this.sleepWithAbort(45);
+      for (let i = 0; i < totalToUpload; i++) {
+        this.throwIfAborted(signal);
+        const group = uploadQueue[i];
+        const displayPath = group.items[0]?.path || '';
+
+        const elapsedSec = (performance.now() - startTime) / 1000;
+        const avgPerBlob = i > 0 ? elapsedSec / i : Math.max(0.25, minDelayMs / 1000);
+        const estRemaining = Math.max(0, Math.ceil((totalToUpload - i) * avgPerBlob));
+
+        onProgress?.({
+          phase: 'uploading',
+          uploaded: i,
+          total: totalToUpload,
+          reusedCount,
+          currentFile: displayPath,
+          estimatedSecondsRemaining: estRemaining,
+        });
+
+        const blobRes: any = await this.request(`/repos/${owner}/${repo}/git/blobs`, {
+          method: 'POST',
+          signal,
+          body: JSON.stringify({
+            content: group.payloadContent,
+            encoding: group.encoding,
+          }),
+          onRateLimitWait: ({ waitMs }) => {
+            // Slow down remaining uploads after hitting a secondary rate limit
+            if (options?.minBlobDelayMs === undefined) {
+              minDelayMs = Math.min(1200, Math.max(minDelayMs + 250, 450));
             }
-            if (isHeavy) activeHeavyUploads++;
-            try {
-              const blobRes: any = await this.request(`/repos/${owner}/${repo}/git/blobs`, {
-                method: 'POST',
-                body: JSON.stringify({
-                  content: item.payloadContent,
-                  encoding: item.encoding,
-                }),
-              });
-              if (!blobRes?.sha) {
-                throw new GitHubApiError(
-                  502,
-                  `GitHub did not return a blob SHA for "${item.path}".`,
-                  'Missing blob SHA'
-                );
-              }
-              uploadedBlobMap.set(item.path, blobRes.sha);
-            } finally {
-              if (isHeavy) activeHeavyUploads = Math.max(0, activeHeavyUploads - 1);
-            }
-          }
-        })
-      );
-    })();
+            onProgress?.({
+              phase: 'rate_limit',
+              uploaded: i,
+              total: totalToUpload,
+              reusedCount,
+              currentFile: displayPath,
+              estimatedSecondsRemaining: estRemaining + Math.ceil(waitMs / 1000),
+              rateLimitWaitSeconds: Math.max(1, Math.ceil(waitMs / 1000)),
+              detail: `GitHub rate limit pause; retrying in ${Math.max(1, Math.ceil(waitMs / 1000))}s...`,
+            });
+          },
+        });
 
-    const [{ parentCommitSha, baseTreeSha }] = await Promise.all([
-      resolveBaseTreePromise,
-      uploadBlobsPromise,
-    ]);
+        if (!blobRes?.sha) {
+          throw new GitHubApiError(
+            502,
+            `GitHub did not return a blob SHA for "${displayPath}".`,
+            'Missing blob SHA'
+          );
+        }
+
+        for (const item of group.items) {
+          uploadedBlobMap.set(item.path, blobRes.sha);
+        }
+
+        if (minDelayMs > 0 && i < totalToUpload - 1) {
+          await this.sleepWithAbort(minDelayMs, signal);
+        }
+      }
+    }
+
+    onProgress?.({
+      phase: 'finalizing',
+      uploaded: totalToUpload,
+      total: totalToUpload,
+      reusedCount,
+      currentFile: '',
+      estimatedSecondsRemaining: 1,
+      detail: 'Creating Git tree and updating branch...',
+    });
 
     // 3. Assemble tree items for changed / deleted / reused files
     const treeItems: any[] = [];
@@ -1228,7 +1501,7 @@ export class GitHubApiClient {
       });
     }
 
-    for (const item of blobUploads) {
+    for (const item of candidateBlobs) {
       const blobSha = uploadedBlobMap.get(item.path);
       if (blobSha) {
         treeItems.push({
@@ -1257,24 +1530,63 @@ export class GitHubApiClient {
 
     const newTree: any = await this.request(`/repos/${owner}/${repo}/git/trees`, {
       method: 'POST',
+      signal,
       body: JSON.stringify(treePayload),
+      onRateLimitWait: ({ waitMs }) => {
+        onProgress?.({
+          phase: 'rate_limit',
+          uploaded: totalToUpload,
+          total: totalToUpload,
+          reusedCount,
+          currentFile: '',
+          estimatedSecondsRemaining: Math.ceil(waitMs / 1000),
+          rateLimitWaitSeconds: Math.max(1, Math.ceil(waitMs / 1000)),
+          detail: `GitHub rate limit pause; retrying tree creation in ${Math.max(1, Math.ceil(waitMs / 1000))}s...`,
+        });
+      },
     });
 
     const newCommit: any = await this.request(`/repos/${owner}/${repo}/git/commits`, {
       method: 'POST',
+      signal,
       body: JSON.stringify({
         message,
         tree: newTree.sha,
         parents: [parentCommitSha],
       }),
+      onRateLimitWait: ({ waitMs }) => {
+        onProgress?.({
+          phase: 'rate_limit',
+          uploaded: totalToUpload,
+          total: totalToUpload,
+          reusedCount,
+          currentFile: '',
+          estimatedSecondsRemaining: Math.ceil(waitMs / 1000),
+          rateLimitWaitSeconds: Math.max(1, Math.ceil(waitMs / 1000)),
+          detail: `GitHub rate limit pause; retrying commit in ${Math.max(1, Math.ceil(waitMs / 1000))}s...`,
+        });
+      },
     });
 
     await this.request(`/repos/${owner}/${repo}/git/refs/heads/${encodedBranch}`, {
       method: 'PATCH',
+      signal,
       body: JSON.stringify({
         sha: newCommit.sha,
         force: cleanOverwrite || forcePush || Boolean(parentCommitShaOverride),
       }),
+      onRateLimitWait: ({ waitMs }) => {
+        onProgress?.({
+          phase: 'rate_limit',
+          uploaded: totalToUpload,
+          total: totalToUpload,
+          reusedCount,
+          currentFile: '',
+          estimatedSecondsRemaining: Math.ceil(waitMs / 1000),
+          rateLimitWaitSeconds: Math.max(1, Math.ceil(waitMs / 1000)),
+          detail: `GitHub rate limit pause; retrying branch update in ${Math.max(1, Math.ceil(waitMs / 1000))}s...`,
+        });
+      },
     });
 
     return newCommit.sha;

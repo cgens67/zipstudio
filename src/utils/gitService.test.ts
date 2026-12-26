@@ -564,4 +564,204 @@ test('GitHubApiClient.updateRepoVisibility patches repository private flag on Gi
   }
 });
 
+test('commitAndPushFiles reuses matching remote blob SHAs after ZIP import, deduplicates duplicates, and uploads serially', async () => {
+  const originalFetch = globalThis.fetch;
+
+  // Compute genuine Git blob SHA-1 for "UNCHANGED_ICON" so mock remote tree matches it
+  const crypto = await import('node:crypto');
+  const unchangedText = 'UNCHANGED_ASSET_CONTENT';
+  const unchangedBytes = Buffer.from(unchangedText, 'utf8');
+  const unchangedSha = crypto
+    .createHash('sha1')
+    .update(Buffer.concat([Buffer.from(`blob ${unchangedBytes.length}\0`), unchangedBytes]))
+    .digest('hex');
+
+  let inFlightBlobPosts = 0;
+  let maxInFlightBlobPosts = 0;
+  const blobPostPayloads: string[] = [];
+  let postedTree: any = null;
+
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    if (u.endsWith('/git/ref/heads/main')) {
+      return new Response(JSON.stringify({ object: { sha: 'parent-sha' } }), { status: 200 });
+    }
+    if (u.endsWith('/git/commits/parent-sha')) {
+      return new Response(JSON.stringify({ tree: { sha: 'remote-tree-sha' } }), { status: 200 });
+    }
+    if (u.includes('/git/trees/remote-tree-sha?recursive=1')) {
+      return new Response(
+        JSON.stringify({
+          tree: [{ path: 'res/icon.png', type: 'blob', sha: unchangedSha, mode: '100644' }],
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.endsWith('/git/blobs') && init?.method === 'POST') {
+      inFlightBlobPosts++;
+      maxInFlightBlobPosts = Math.max(maxInFlightBlobPosts, inFlightBlobPosts);
+      await new Promise((r) => setTimeout(r, 15));
+      inFlightBlobPosts--;
+      const body = JSON.parse(String(init.body || '{}'));
+      blobPostPayloads.push(body.content);
+      return new Response(JSON.stringify({ sha: `new-blob-sha-${blobPostPayloads.length}` }), { status: 201 });
+    }
+    if (u.endsWith('/git/trees') && init?.method === 'POST') {
+      postedTree = JSON.parse(String(init.body || '{}'));
+      return new Response(JSON.stringify({ sha: 'uploaded-tree-sha' }), { status: 201 });
+    }
+    if (u.endsWith('/git/commits') && init?.method === 'POST') {
+      return new Response(JSON.stringify({ sha: 'final-commit-sha' }), { status: 201 });
+    }
+    if (u.endsWith('/git/refs/heads/main') && init?.method === 'PATCH') {
+      return new Response(JSON.stringify({ object: { sha: 'final-commit-sha' } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({}), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const client = new GitHubApiClient('valid-token', { rateLimitBaseDelayMs: 0 });
+    const dupBase64 = Buffer.from('DUPLICATE_NEW_BINARY_BYTES').toString('base64');
+    const unchangedBase64 = unchangedBytes.toString('base64');
+
+    const progressEvents: any[] = [];
+    const sha = await client.commitAndPushFiles(
+      'owner',
+      'repo',
+      'main',
+      'Import zip cleanly',
+      {
+        // Note: no .sha property at all (simulating fresh ZIP extract with baseFiles = {})
+        'res/icon.png': {
+          path: 'res/icon.png',
+          name: 'icon.png',
+          content: `data:image/png;base64,${unchangedBase64}`,
+          isBinary: true,
+          size: unchangedBytes.length,
+          lastModified: 1,
+        },
+        'assets/dup-a.png': {
+          path: 'assets/dup-a.png',
+          name: 'dup-a.png',
+          content: `data:image/png;base64,${dupBase64}`,
+          isBinary: true,
+          size: 26,
+          lastModified: 1,
+        },
+        'assets/dup-b.png': {
+          path: 'assets/dup-b.png',
+          name: 'dup-b.png',
+          content: `data:image/png;base64,${dupBase64}`,
+          isBinary: true,
+          size: 26,
+          lastModified: 1,
+        },
+      },
+      true,
+      [],
+      undefined,
+      false,
+      {
+        existingBaseFiles: {},
+        minBlobDelayMs: 0,
+        onProgress: (p) => progressEvents.push(p),
+      }
+    );
+
+    assert.equal(sha, 'final-commit-sha');
+    // Only 1 POST /git/blobs (unchanged reused via SHA-1, 2 identical files deduplicated into 1 upload)
+    assert.equal(blobPostPayloads.length, 1);
+    assert.equal(maxInFlightBlobPosts, 1);
+    assert.equal(postedTree.tree.find((t: any) => t.path === 'res/icon.png')?.sha, unchangedSha);
+    assert.equal(postedTree.tree.find((t: any) => t.path === 'assets/dup-a.png')?.sha, 'new-blob-sha-1');
+    assert.equal(postedTree.tree.find((t: any) => t.path === 'assets/dup-b.png')?.sha, 'new-blob-sha-1');
+    assert.ok(progressEvents.some((p) => p.reusedCount >= 1));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('GitHubApiClient retries 403 secondary rate limit and labels exhausted rate limit errors without repo-scope confusion', async () => {
+  const originalFetch = globalThis.fetch;
+  let blobAttempts = 0;
+
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    if (u.endsWith('/git/ref/heads/main')) {
+      return new Response(JSON.stringify({ object: { sha: 'p-sha' } }), { status: 200 });
+    }
+    if (u.endsWith('/git/commits/p-sha')) {
+      return new Response(JSON.stringify({ tree: { sha: 't-sha' } }), { status: 200 });
+    }
+    if (u.endsWith('/git/blobs') && init?.method === 'POST') {
+      blobAttempts++;
+      if (blobAttempts <= 2) {
+        return new Response(
+          JSON.stringify({ message: 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.' }),
+          { status: 403, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ sha: 'ok-blob-sha' }), { status: 201 });
+    }
+    if (u.endsWith('/git/trees') && init?.method === 'POST') {
+      return new Response(JSON.stringify({ sha: 'new-tree' }), { status: 201 });
+    }
+    if (u.endsWith('/git/commits') && init?.method === 'POST') {
+      return new Response(JSON.stringify({ sha: 'recovered-commit-sha' }), { status: 201 });
+    }
+    return new Response(JSON.stringify({}), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const client = new GitHubApiClient('valid-token', { rateLimitBaseDelayMs: 5 });
+    const progressPhases: string[] = [];
+    const sha = await client.commitAndPushFiles(
+      'owner',
+      'repo',
+      'main',
+      'Recover from rate limit',
+      {
+        'bin/app.bin': {
+          path: 'bin/app.bin',
+          name: 'app.bin',
+          content: 'data:application/octet-stream;base64,AQID',
+          isBinary: true,
+          size: 3,
+          lastModified: 1,
+        },
+      },
+      true,
+      [],
+      undefined,
+      false,
+      {
+        minBlobDelayMs: 0,
+        onProgress: (p) => progressPhases.push(p.phase),
+      }
+    );
+
+    assert.equal(sha, 'recovered-commit-sha');
+    assert.equal(blobAttempts, 3);
+    assert.ok(progressPhases.includes('rate_limit'));
+
+    // Also verify exhausted 403 secondary rate limit surfaces isRateLimitError=true & no misleading "repo" scope message
+    globalThis.fetch = (async () => {
+      return new Response(
+        JSON.stringify({ message: 'You have exceeded a secondary rate limit.' }),
+        { status: 403, headers: { 'content-type': 'application/json' } }
+      );
+    }) as typeof fetch;
+
+    await assert.rejects(
+      () => client.createIssue('owner', 'repo', 'Test', 'Body'),
+      (err: any) =>
+        err instanceof GitHubApiError &&
+        err.isRateLimitError === true &&
+        err.isPermissionError === false &&
+        !err.message.includes('repo')
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 

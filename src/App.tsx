@@ -27,6 +27,7 @@ import {
   createCommit,
   GitHubApiClient,
   RepoLoadProgress,
+  CommitPushProgress,
   sanitizeGitHubToken,
   isGitHubAuthError,
 } from './utils/gitService';
@@ -156,13 +157,17 @@ export default function App() {
   const repoLoadAbortRef = useRef<AbortController | null>(null);
   const repoLoadRequestIdRef = useRef(0);
 
-  // ZIP import/export progress overlay state (real JSZip/extraction telemetry)
+  // ZIP import/export progress overlay state
   const [zipTask, setZipTask] = useState<{
     mode: 'import' | 'export';
     title: string;
     subtitle: string;
     progress: ZipProgress;
   } | null>(null);
+
+  // GitHub commit & push progress / rate-limit pause tracking
+  const [commitPushTask, setCommitPushTask] = useState<CommitPushProgress | null>(null);
+  const commitPushAbortRef = useRef<AbortController | null>(null);
 
   // Brief non-blocking expressive startup reveal
   const [isBooting, setIsBooting] = useState(true);
@@ -1116,6 +1121,19 @@ export default function App() {
       const isForce = Boolean(softResetTarget);
       const shouldCleanOverwrite = Boolean(isCleanZipImport);
 
+      commitPushAbortRef.current?.abort();
+      const pushController = new AbortController();
+      commitPushAbortRef.current = pushController;
+      setCommitPushTask({
+        phase: 'preparing',
+        uploaded: 0,
+        total: Object.keys(filesToCommit).length,
+        reusedCount: 0,
+        currentFile: '',
+        estimatedSecondsRemaining: 0,
+        detail: 'Preparing commit payload...',
+      });
+
       const commitSha = await client.commitAndPushFiles(
         owner,
         repoName,
@@ -1126,7 +1144,13 @@ export default function App() {
         deletedPaths,
         parentOverride,
         isForce,
-        { existingBaseFiles: baseFiles }
+        {
+          existingBaseFiles: baseFiles,
+          signal: pushController.signal,
+          onProgress: (progress) => {
+            setCommitPushTask(progress);
+          },
+        }
       );
 
       const parsedCommit = parseCommitMessage(message);
@@ -1162,6 +1186,10 @@ export default function App() {
         'success'
       );
     } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        addGitLog('Push to GitHub cancelled. Local workspace changes remain saved.');
+        throw err;
+      }
       addGitLog(`Commit error: ${err.message}`);
       if (isGitHubAuthError(err)) {
         handleGitHubAuthExpired(err.message, message);
@@ -1169,6 +1197,9 @@ export default function App() {
         triggerAlert('Commit Failed', `Failed to commit & push to GitHub: ${err.message}`, 'error');
       }
       throw err;
+    } finally {
+      commitPushAbortRef.current = null;
+      setCommitPushTask(null);
     }
   };
 
@@ -2239,9 +2270,11 @@ export default function App() {
   ) : null;
 
   // Shared top-bar background progress computation
-  const headerProgressActive = isLoadingRepo || Boolean(zipTask);
+  const headerProgressActive = isLoadingRepo || Boolean(zipTask) || Boolean(commitPushTask);
   const headerProgressValue = zipTask
     ? zipTask.progress.percent
+    : commitPushTask && commitPushTask.total > 0 && commitPushTask.phase !== 'preparing'
+    ? Math.round((commitPushTask.uploaded / commitPushTask.total) * 100)
     : repoLoadProgress && repoLoadProgress.total > 0
     ? Math.round((repoLoadProgress.loaded / repoLoadProgress.total) * 100)
     : undefined;
@@ -2259,6 +2292,48 @@ export default function App() {
           ? `${zipTask.progress.loaded} / ${zipTask.progress.total}`
           : undefined
       }
+    />
+  ) : null;
+
+  // Multi-file Commit & Push Progress Overlay (appears for larger pushes or rate-limit pauses)
+  const showCommitOverlay = Boolean(
+    commitPushTask &&
+      (commitPushTask.phase === 'rate_limit' ||
+        (commitPushTask.phase === 'uploading' && commitPushTask.total > 3) ||
+        (isCleanZipImport && commitPushTask.total > 3))
+  );
+  const commitOverlay = showCommitOverlay && commitPushTask ? (
+    <M3LoadingOverlay
+      visible
+      fullScreen
+      title={
+        commitPushTask.phase === 'rate_limit'
+          ? 'Pausing for GitHub Rate Limit'
+          : commitPushTask.phase === 'finalizing'
+          ? 'Finalizing Commit on GitHub'
+          : 'Pushing Files to GitHub'
+      }
+      subtitle={
+        commitPushTask.detail ||
+        (commitPushTask.reusedCount > 0
+          ? `Uploading new files slowly to prevent rate limits (${commitPushTask.reusedCount} unchanged skipped)`
+          : 'Uploading files cleanly to prevent GitHub secondary rate limits')
+      }
+      progress={
+        commitPushTask.phase === 'finalizing'
+          ? 99
+          : commitPushTask.total > 0 && commitPushTask.phase !== 'preparing'
+          ? Math.round((commitPushTask.uploaded / commitPushTask.total) * 100)
+          : undefined
+      }
+      currentItem={commitPushTask.currentFile}
+      countLabel={
+        commitPushTask.total > 0
+          ? `${commitPushTask.uploaded} / ${commitPushTask.total}`
+          : undefined
+      }
+      cancelLabel={t.cancel}
+      onCancel={() => commitPushAbortRef.current?.abort()}
     />
   ) : null;
 
@@ -2636,6 +2711,7 @@ export default function App() {
 
         {dragOverlay}
         {zipOverlay}
+        {commitOverlay}
         {bootSplash}
       </div>
     );
@@ -3123,6 +3199,7 @@ export default function App() {
 
       {dragOverlay}
       {zipOverlay}
+      {commitOverlay}
       {bootSplash}
     </div>
   );
