@@ -10,6 +10,7 @@ import { M3Dropdown } from './M3Dropdown';
 import { Translations, SupportedLanguage } from '../utils/i18n';
 import { useDialogAnimation } from '../utils/useDialogAnimation';
 import { GitHubRepo } from '../utils/gitService';
+import { APP_VERSION } from '../utils/version';
 
 export type AppTheme = 'dark' | 'light' | 'system';
 
@@ -135,10 +136,15 @@ export function SettingsModal({
             <div className="w-9 h-9 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center">
               <M3Icon name="settings" size={20} />
             </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)]">
-                {t?.settingsTitle || 'ZipStudio Settings'}
-              </h2>
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-2 min-w-0">
+                <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                  {t?.settingsTitle || 'ZipStudio Settings'}
+                </h2>
+                <span className="text-[11px] font-mono tabular-nums text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+                  {APP_VERSION}
+                </span>
+              </div>
               <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
                 {t?.settingsSubtitle || 'Theme, Language, Editor, and Drag & Drop'}
               </p>
@@ -318,6 +324,7 @@ export function SettingsModal({
                 </div>
                 <M3Switch
                   selected={settings.lineNumbers}
+                  ariaLabel={t?.lineNumbersLabel || 'Line Numbers'}
                   onChange={(val) => onUpdateSettings({ lineNumbers: val })}
                 />
               </div>
@@ -333,6 +340,7 @@ export function SettingsModal({
                 </div>
                 <M3Switch
                   selected={settings.wordWrap}
+                  ariaLabel={t?.wordWrapLabel || 'Word Wrap'}
                   onChange={(val) => onUpdateSettings({ wordWrap: val })}
                 />
               </div>
@@ -364,6 +372,7 @@ export function SettingsModal({
                 </div>
                 <M3Switch
                   selected={settings.autoConnectCollab}
+                  ariaLabel={t?.autoConnectLabel || 'Auto-Connect to Collaboration'}
                   onChange={(val) => onUpdateSettings({ autoConnectCollab: val })}
                 />
               </div>

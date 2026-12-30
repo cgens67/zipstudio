@@ -4,11 +4,28 @@
  */
 
 import React from 'react';
-import { M3WavyCircularProgress } from './M3Loading';
+import { Button, IconButton, Card } from 'material/react';
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 /**
- * Google Material Symbols Rounded Icon with FILL 1
- * Strictly satisfies: "If you use Google Material Icons/Material Symbols, you MUST use the rounded filled version."
+ * Builds an inline-styled Material Symbols Rounded span so icons render cleanly
+ * inside floor/material Shadow DOM elements where utility classes do not pierce.
+ */
+function buildSymbolIconHtml(name: string, size: number): string {
+  const safeName = escapeHtml(name);
+  return `<span aria-hidden="true" style="font-family:'Material Symbols Rounded',sans-serif;font-weight:normal;font-style:normal;font-size:${size}px;line-height:1;letter-spacing:normal;text-transform:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 24;user-select:none;">${safeName}</span>`;
+}
+
+/**
+ * Google Material Symbols Rounded Icon with FILL 1.
  */
 export function M3Icon({
   name,
@@ -41,6 +58,9 @@ export interface M3ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElem
   loading?: boolean;
 }
 
+/**
+ * Material Design 3 Expressive Button backed by floor/material (`material/react`).
+ */
 export function M3Button({
   children,
   variant = 'filled',
@@ -50,50 +70,59 @@ export function M3Button({
   loading = false,
   className = '',
   disabled,
-  ...props
+  type = 'button',
+  onClick,
+  title,
+  'aria-label': ariaLabel,
+  id,
+  style,
 }: M3ButtonProps) {
-  const baseClasses =
-    'm3-morph-btn inline-flex items-center justify-center font-semibold tracking-[0.01em] whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed select-none';
+  const mtrlVariant = variant === 'danger' ? 'filled' : variant;
+  const mtrlSize = size === 'lg' ? 'm' : size === 'md' ? 's' : 'xs';
+  const iconSize = size === 'sm' ? 16 : size === 'lg' ? 22 : 18;
+  const useCompact = /\btext-\[11px\]|\bpy-1\b/.test(className);
+  const sizeClass = useCompact
+    ? 'm3-btn-compact'
+    : size === 'sm'
+    ? 'm3-btn-sm'
+    : size === 'lg'
+    ? 'm3-btn-lg'
+    : 'm3-btn-md';
+  const dangerClass = variant === 'danger' ? 'm3-btn-danger' : '';
 
-  const sizeClasses = {
-    sm: 'text-xs px-3.5 py-1.5 gap-1.5 min-h-[32px]',
-    md: 'text-sm px-4 py-2 gap-2 min-h-[40px]',
-    lg: 'text-base px-6 py-2.5 gap-2.5 min-h-[48px]',
-  }[size];
+  const resolvedIcon = !loading && icon ? buildSymbolIconHtml(icon, iconSize) : !loading && iconEnd ? buildSymbolIconHtml(iconEnd, iconSize) : undefined;
+  const iconPosition = !icon && iconEnd ? 'end' : 'start';
 
-  const variantClasses = {
-    filled:
-      'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] hover:brightness-105 hover:shadow-md active:brightness-95',
-    tonal:
-      'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] hover:brightness-95 dark:hover:brightness-110 border border-[var(--md-sys-color-outline-variant)]/40',
-    outlined:
-      'bg-transparent text-[var(--md-sys-color-primary)] border border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-primary)]/10 hover:border-[var(--md-sys-color-primary)]',
-    text: 'bg-transparent text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary)]/10',
-    danger:
-      'bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)] hover:brightness-95',
-  }[variant];
+  const handleClick = (event: React.MouseEvent<HTMLElement>) => {
+    if (disabled || loading) return;
+    if (onClick) {
+      onClick(event as unknown as React.MouseEvent<HTMLButtonElement>);
+    }
+  };
 
   return (
-    <button
-      className={`${baseClasses} ${sizeClasses} ${variantClasses} ${className}`}
-      disabled={disabled || loading}
+    <Button
+      id={id}
+      type={type}
+      variant={mtrlVariant}
+      size={mtrlSize}
+      shape="round"
+      disabled={Boolean(disabled || loading)}
+      loading={loading}
+      icon={resolvedIcon}
+      icon-position={resolvedIcon ? iconPosition : undefined}
+      title={title}
+      aria-label={ariaLabel}
       aria-busy={loading || undefined}
-      {...props}
+      onClick={handleClick}
+      style={style}
+      className={`${sizeClass} ${dangerClass} ${className}`.trim()}
     >
-      {loading ? (
-        <M3WavyCircularProgress
-          size={size === 'sm' ? 14 : size === 'lg' ? 18 : 16}
-          strokeWidth={3.6}
-          label="Loading"
-        />
-      ) : icon ? (
-        <M3Icon name={icon} size={size === 'sm' ? 16 : size === 'lg' ? 22 : 18} className="shrink-0" />
-      ) : null}
-      <span className="truncate">{children}</span>
-      {!loading && iconEnd && (
-        <M3Icon name={iconEnd} size={size === 'sm' ? 16 : size === 'lg' ? 22 : 18} className="shrink-0" />
+      {children}
+      {!loading && icon && iconEnd && (
+        <M3Icon name={iconEnd} size={iconSize} className="shrink-0 ml-1" />
       )}
-    </button>
+    </Button>
   );
 }
 
@@ -105,6 +134,9 @@ export interface M3IconButtonProps extends React.ButtonHTMLAttributes<HTMLButton
   selected?: boolean;
 }
 
+/**
+ * Material Design 3 Expressive IconButton backed by floor/material (`material/react`).
+ */
 export function M3IconButton({
   icon,
   size = 'md',
@@ -113,45 +145,49 @@ export function M3IconButton({
   selected,
   className = '',
   disabled,
-  ...props
+  type = 'button',
+  onClick,
+  id,
+  style,
 }: M3IconButtonProps) {
-  const sizeClasses = {
-    sm: 'w-8 h-8',
-    md: 'w-9 h-9',
-    lg: 'w-11 h-11',
-  }[size];
+  const mtrlSize = size === 'sm' ? 'xs' : 's';
+  const iconSize = size === 'sm' ? 18 : size === 'lg' ? 24 : 20;
+  const sizeClass =
+    size === 'md' ? 'm3-icon-btn-md' : size === 'lg' ? 'm3-icon-btn-lg' : '';
 
-  const iconSizes = {
-    sm: 17,
-    md: 20,
-    lg: 24,
-  }[size];
-
-  const variantClasses = {
-    standard:
-      'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-on-surface)]/8 active:bg-[var(--md-sys-color-on-surface)]/14',
-    filled:
-      'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] hover:brightness-105 shadow-xs',
-    tonal:
-      'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] hover:brightness-95 dark:hover:brightness-110',
-    outlined:
-      'border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-on-surface)]/8',
-  }[variant];
+  const handleClick = (event: React.MouseEvent<HTMLElement>) => {
+    if (disabled) return;
+    if (onClick) {
+      onClick(event as unknown as React.MouseEvent<HTMLButtonElement>);
+    }
+  };
 
   return (
-    <button
+    <IconButton
+      id={id}
+      type={type}
+      variant={variant}
+      size={mtrlSize}
+      shape="round"
+      toggle={typeof selected === 'boolean'}
+      selected={selected}
+      disabled={disabled}
+      icon={buildSymbolIconHtml(icon, iconSize)}
       aria-label={label}
       aria-pressed={selected}
       title={label}
-      className={`m3-icon-morph-btn inline-flex items-center justify-center cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none ${sizeClasses} ${variantClasses} ${className}`}
-      disabled={disabled}
-      {...props}
-    >
-      <M3Icon name={icon} size={iconSizes} />
-    </button>
+      onClick={handleClick}
+      style={style}
+      className={`${sizeClass} ${className}`.trim()}
+    />
   );
 }
 
+/**
+ * Inline semantic tag/label styled with floor/material (`--mtrl-sys-color-*`) tokens.
+ * Kept as a semantic span so multi-character labels (e.g., "WARNING", "HTML") never truncate
+ * to the 4-character counter limit of notification badges.
+ */
 export function M3Badge({
   children,
   variant = 'primary',
@@ -163,15 +199,15 @@ export function M3Badge({
 }) {
   const colorClasses = {
     primary:
-      'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-primary)]/20',
+      'bg-[var(--mtrl-sys-color-primary-container)] text-[var(--mtrl-sys-color-on-primary-container)] border border-[var(--mtrl-sys-color-primary)]/20',
     secondary:
-      'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)]',
+      'bg-[var(--mtrl-sys-color-surface-container-high)] text-[var(--mtrl-sys-color-on-surface-variant)] border border-[var(--mtrl-sys-color-outline-variant)]',
     success:
-      'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] border border-[var(--md-sys-color-tertiary)]/25',
+      'bg-[var(--mtrl-sys-color-tertiary-container)] text-[var(--mtrl-sys-color-on-tertiary-container)] border border-[var(--mtrl-sys-color-tertiary)]/25',
     warning:
       'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] border border-[var(--md-sys-color-warning)]/25',
     error:
-      'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border border-[var(--md-sys-color-error)]/25',
+      'bg-[var(--mtrl-sys-color-error-container)] text-[var(--mtrl-sys-color-on-error-container)] border border-[var(--mtrl-sys-color-error)]/25',
   }[variant];
 
   return (
@@ -183,6 +219,9 @@ export function M3Badge({
   );
 }
 
+/**
+ * Material Design 3 Card backed by floor/material (`material/react`).
+ */
 export function M3Card({
   children,
   className = '',
@@ -192,13 +231,11 @@ export function M3Card({
   className?: string;
   elevation?: 1 | 2 | 3;
 }) {
-  const elevClass = `m3-elevation-${elevation}`;
+  const variant = elevation === 1 ? 'outlined' : 'elevated';
   return (
-    <div
-      className={`bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[20px] ${elevClass} ${className}`}
-    >
+    <Card variant={variant} className={className}>
       {children}
-    </div>
+    </Card>
   );
 }
 
@@ -212,4 +249,3 @@ export {
   M3SkeletonList,
   M3LoadingOverlay,
 } from './M3Loading';
-

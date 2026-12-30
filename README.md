@@ -30,7 +30,7 @@
 
 ## Material Design 3 Expressive Web Components
 
-ZipStudio implements M3 Expressive components using CSS custom properties, `@material/web` switches, and custom React, SVG, and `requestAnimationFrame` animations:
+ZipStudio implements M3 Expressive components using CSS custom properties, custom React, SVG, and `requestAnimationFrame` animations:
 
 > *Note: There is no native Jetpack Compose M3 Expressive API on the web. The morphing indicators, wavy progress bars, and spring button morphs are custom web implementations that follow M3 Expressive geometry, motion, and accessibility guidelines.*
 
@@ -43,7 +43,7 @@ ZipStudio implements M3 Expressive components using CSS custom properties, `@mat
 
 ## Tech Stack
 
-- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, `@material/web` (`<md-switch>`), PrismJS, JSZip, Lucide / Material Symbols Rounded (FILL 1)
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, PrismJS, JSZip, Lucide / Material Symbols Rounded (FILL 1)
 - **Backend / Collab:** Express 4, WebSocket (`ws`), `tsx`
 - **Package Manager:** Bun (`bun.lock`)
 

@@ -3,37 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useRef } from 'react';
-import '@material/web/switch/switch.js';
-
-// JSX augmentation for React 18 & 19 TypeScript support of <md-switch>
-declare global {
-  namespace JSX {
-    interface IntrinsicElements {
-      'md-switch': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & {
-        selected?: boolean;
-        disabled?: boolean;
-        icons?: boolean;
-        'show-only-selected-icon'?: boolean;
-        value?: string;
-      };
-    }
-  }
-}
-
-declare module 'react' {
-  namespace JSX {
-    interface IntrinsicElements {
-      'md-switch': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & {
-        selected?: boolean;
-        disabled?: boolean;
-        icons?: boolean;
-        'show-only-selected-icon'?: boolean;
-        value?: string;
-      };
-    }
-  }
-}
+import React from 'react';
+import { Switch } from 'material/react';
 
 export interface M3SwitchProps {
   selected: boolean;
@@ -42,12 +13,16 @@ export interface M3SwitchProps {
   icons?: boolean;
   label?: React.ReactNode;
   sublabel?: React.ReactNode;
+  ariaLabel?: string;
   className?: string;
   id?: string;
 }
 
+const CHECK_ICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
 /**
- * Material Design 3 Switch Component powered by @material/web.
+ * Material Design 3 Expressive Switch backed by floor/material (`material/react`).
  */
 export function M3Switch({
   selected,
@@ -56,47 +31,26 @@ export function M3Switch({
   icons = true,
   label,
   sublabel,
+  ariaLabel,
   className = '',
   id,
 }: M3SwitchProps) {
-  const switchRef = useRef<HTMLElement | null>(null);
+  const resolvedAriaLabel =
+    ariaLabel || (typeof label === 'string' && label.trim() ? label : undefined);
 
-  // Synchronize the web component's DOM property
-  useEffect(() => {
-    const el = switchRef.current as any;
-    if (el) {
-      if (el.selected !== selected) {
-        el.selected = selected;
-      }
-      if (el.disabled !== disabled) {
-        el.disabled = disabled;
-      }
-      if (el.icons !== icons) {
-        el.icons = icons;
-      }
-    }
-  }, [selected, disabled, icons]);
-
-  // Listen to native change event from <md-switch>
-  useEffect(() => {
-    const el = switchRef.current;
-    if (!el) return;
-
-    const handleChange = (e: Event) => {
-      const target = e.target as any;
-      if (target && typeof target.selected === 'boolean') {
-        onChange(target.selected);
-      }
-    };
-
-    el.addEventListener('change', handleChange);
-    return () => {
-      el.removeEventListener('change', handleChange);
-    };
-  }, [onChange]);
-
-  const handleContainerClick = () => {
+  const handleChange = (event: CustomEvent<{ checked: boolean }>) => {
     if (disabled) return;
+    const next = typeof event.detail?.checked === 'boolean' ? event.detail.checked : !selected;
+    if (next !== selected) {
+      onChange(next);
+    }
+  };
+
+  const handleContainerClick = (e: React.MouseEvent) => {
+    if (disabled) return;
+    // Ignore clicks originating directly on the <m-switch> control so it doesn't double-toggle
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest('m-switch')) return;
     onChange(!selected);
   };
 
@@ -104,27 +58,27 @@ export function M3Switch({
     <div
       onClick={label ? handleContainerClick : undefined}
       className={`inline-flex items-center gap-3 select-none ${
-        disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+        disabled ? 'opacity-40 cursor-not-allowed' : label ? 'cursor-pointer' : ''
       } ${className}`}
     >
-      <md-switch
-        ref={switchRef}
+      <Switch
         id={id}
-        selected={selected}
+        checked={selected}
         disabled={disabled}
-        icons={icons}
-        onClick={(e: React.MouseEvent) => e.stopPropagation()}
+        aria-label={resolvedAriaLabel}
+        icon={icons ? CHECK_ICON_SVG : undefined}
+        onChange={handleChange}
       />
 
       {(label || sublabel) && (
         <div className="flex flex-col text-left">
           {label && (
-            <span className="text-xs font-medium text-[var(--md-sys-color-on-surface)]">
+            <span className="text-xs font-medium text-[var(--mtrl-sys-color-on-surface)]">
               {label}
             </span>
           )}
           {sublabel && (
-            <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+            <span className="text-[11px] text-[var(--mtrl-sys-color-on-surface-variant)]">
               {sublabel}
             </span>
           )}

@@ -17,6 +17,7 @@ if (typeof window !== 'undefined' && window.customElements) {
 }
 
 import { createRoot } from 'react-dom/client';
+import 'material/styles/base';
 import App from './App.tsx';
 import './index.css';
 

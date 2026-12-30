@@ -775,11 +775,11 @@ export function MediaPlayer({ file, t }: BinaryViewerProps) {
                   {isPlaying ? (t?.liveSpectrum || 'Audio spectrum') : (t?.audioReady || 'Audio ready')}
                 </span>
 
-                <div className="flex items-center gap-2 bg-[#1e1f22]/80 backdrop-blur-md px-2 py-0.5 rounded-lg border border-[#43474e]/40">
+                <div className="flex items-center gap-2 bg-[#1e1f22]/90 px-2 py-0.5 rounded-lg border border-[#43474e]/40">
                   <button
                     onClick={() => setVisualizerMode('spectrum')}
                     className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                      visualizerMode === 'spectrum' ? 'text-[#a8c7fa] bg-[#00468b]/40' : 'text-[#8e9199]'
+                      visualizerMode === 'spectrum' ? 'text-[#0b57d0] bg-[#d3e3fd] dark:text-[#a8c7fa] dark:bg-[#00468b]/40' : 'text-[#5d6168] dark:text-[#8e9199]'
                     }`}
                   >
                     {t?.barsMode || 'Bars'}
@@ -787,7 +787,7 @@ export function MediaPlayer({ file, t }: BinaryViewerProps) {
                   <button
                     onClick={() => setVisualizerMode('wave')}
                     className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                      visualizerMode === 'wave' ? 'text-[#a8c7fa] bg-[#00468b]/40' : 'text-[#8e9199]'
+                      visualizerMode === 'wave' ? 'text-[#0b57d0] bg-[#d3e3fd] dark:text-[#a8c7fa] dark:bg-[#00468b]/40' : 'text-[#5d6168] dark:text-[#8e9199]'
                     }`}
                   >
                     {t?.waveMode || 'Wave'}
@@ -882,7 +882,7 @@ export function MediaPlayer({ file, t }: BinaryViewerProps) {
                 <button
                   onClick={toggleMute}
                   title={isMuted ? (t?.unmute || 'Unmute') : (t?.mute || 'Mute')}
-                  className="text-[#8e9199] hover:text-white cursor-pointer"
+                  className="text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer"
                 >
                   <M3Icon
                     name={isMuted || volume === 0 ? 'volume_off' : volume < 0.5 ? 'volume_down' : 'volume_up'}
@@ -900,7 +900,7 @@ export function MediaPlayer({ file, t }: BinaryViewerProps) {
                 />
               </div>
 
-              {/* Loop Switch using M3Switch powered by @material/web */}
+              {/* Loop Switch using M3Switch powered by floor/material */}
               <M3Switch
                 selected={isLooping}
                 onChange={handleLoopChange}
@@ -1153,12 +1153,12 @@ export function BinaryAssetViewer({ file, t }: BinaryAssetViewerProps) {
   };
 
   const getIconColor = () => {
-    if (isApk) return 'text-[#3ddc84]';
-    if (ext === 'jar') return 'text-[#e44d26]';
-    if (isNativeBinary) return 'text-[#c2e7ff]';
-    if (ext === 'pdf') return 'text-[#ffb4ab]';
-    if (ext === 'db' || ext === 'sqlite') return 'text-[#ffd54f]';
-    return 'text-[#a8c7fa]';
+    if (isApk) return 'text-[#0e6e3a] dark:text-[#3ddc84]';
+    if (ext === 'jar') return 'text-[#b53714] dark:text-[#e44d26]';
+    if (isNativeBinary) return 'text-[#0061a4] dark:text-[#c2e7ff]';
+    if (ext === 'pdf') return 'text-[#ba1a1a] dark:text-[#ffb4ab]';
+    if (ext === 'db' || ext === 'sqlite') return 'text-[#8a5d00] dark:text-[#ffd54f]';
+    return 'text-[#0b57d0] dark:text-[#a8c7fa]';
   };
 
   const getTypeDescription = () => {
@@ -1303,38 +1303,38 @@ export function BinaryAssetViewer({ file, t }: BinaryAssetViewerProps) {
 
           {/* Android APK Highlights */}
           {isApk && (
-            <div className="bg-[#1e1f22] border border-[#3ddc84]/30 rounded-2xl p-5 shadow-sm space-y-3">
+            <div className="bg-[var(--md-sys-color-surface-container-low)] border border-[#146c2e]/30 dark:border-[#3ddc84]/30 rounded-2xl p-5 shadow-sm space-y-3">
               <div className="flex items-center gap-2">
-                <M3Icon name="android" size={20} className="text-[#3ddc84]" />
-                <h3 className="text-sm font-bold text-white">Android Package Details</h3>
+                <M3Icon name="android" size={20} className="text-[#146c2e] dark:text-[#3ddc84]" />
+                <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">Android Package Details</h3>
               </div>
-              <p className="text-xs text-[#c4c6d0] leading-relaxed">
+              <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
                 This Android package is safely sandboxed. You can inspect its manifest and internal resources or download it to test on an Android device or emulator.
               </p>
 
               {entries.length > 0 && (
-                <div className="pt-2 border-t border-[#43474e]/30 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  <div className="bg-[#121316] p-2.5 rounded-xl border border-[#43474e]/30">
-                    <span className="text-[11px] text-[#8e9199] block">AndroidManifest</span>
-                    <span className="font-semibold text-white">
+                <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)] grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <div className="bg-[var(--md-sys-color-surface-container)] p-2.5 rounded-xl border border-[var(--md-sys-color-outline-variant)]/60">
+                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] block">AndroidManifest</span>
+                    <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
                       {entries.some((e) => e.name.toLowerCase().includes('androidmanifest')) ? 'Present' : '-'}
                     </span>
                   </div>
-                  <div className="bg-[#121316] p-2.5 rounded-xl border border-[#43474e]/30">
-                    <span className="text-[11px] text-[#8e9199] block">DEX Bytecode</span>
-                    <span className="font-semibold text-white">
+                  <div className="bg-[var(--md-sys-color-surface-container)] p-2.5 rounded-xl border border-[var(--md-sys-color-outline-variant)]/60">
+                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] block">DEX Bytecode</span>
+                    <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
                       {entries.filter((e) => e.name.endsWith('.dex')).length} DEX files
                     </span>
                   </div>
-                  <div className="bg-[#121316] p-2.5 rounded-xl border border-[#43474e]/30">
-                    <span className="text-[11px] text-[#8e9199] block">Resources (ARSC)</span>
-                    <span className="font-semibold text-white">
+                  <div className="bg-[var(--md-sys-color-surface-container)] p-2.5 rounded-xl border border-[var(--md-sys-color-outline-variant)]/60">
+                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] block">Resources (ARSC)</span>
+                    <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
                       {entries.some((e) => e.name.endsWith('.arsc')) ? 'Compiled' : '-'}
                     </span>
                   </div>
-                  <div className="bg-[#121316] p-2.5 rounded-xl border border-[#43474e]/30">
-                    <span className="text-[11px] text-[#8e9199] block">Native Libraries</span>
-                    <span className="font-semibold text-white">
+                  <div className="bg-[var(--md-sys-color-surface-container)] p-2.5 rounded-xl border border-[var(--md-sys-color-outline-variant)]/60">
+                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] block">Native Libraries</span>
+                    <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
                       {entries.filter((e) => e.name.startsWith('lib/')).length} libraries
                     </span>
                   </div>
@@ -1344,14 +1344,14 @@ export function BinaryAssetViewer({ file, t }: BinaryAssetViewerProps) {
           )}
 
           {/* Quick Preview File Path Card */}
-          <div className="bg-[#18191c] border border-[#43474e]/40 rounded-2xl p-4 flex items-center justify-between text-xs">
+          <div className="bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-2xl p-4 flex items-center justify-between text-xs">
             <div className="flex items-center gap-2 truncate">
-              <M3Icon name="folder_open" size={16} className="text-[#8e9199] shrink-0" />
-              <span className="font-mono text-[#c4c6d0] truncate">{file.path}</span>
+              <M3Icon name="folder_open" size={16} className="text-[var(--md-sys-color-on-surface-variant)] shrink-0" />
+              <span className="font-mono text-[var(--md-sys-color-on-surface)] truncate">{file.path}</span>
             </div>
             <button
               onClick={handleDownload}
-              className="text-[#a8c7fa] hover:underline font-medium shrink-0 ml-4 cursor-pointer"
+              className="text-[var(--md-sys-color-primary)] hover:underline font-medium shrink-0 ml-4 cursor-pointer"
             >
               Export
             </button>
@@ -1359,28 +1359,28 @@ export function BinaryAssetViewer({ file, t }: BinaryAssetViewerProps) {
         </div>
       ) : (
         /* Archive Structure Tab */
-        <div className="flex-1 bg-[#18191c] border border-[#43474e]/40 rounded-2xl p-4 shadow-inner flex flex-col min-h-[300px]">
-          <div className="flex items-center justify-between pb-3 mb-2 border-b border-[#43474e]/30 text-xs">
-            <span className="text-[#8e9199] font-medium">Archive File Tree ({entries.length} items)</span>
-            <span className="font-mono text-[11px] text-[#6e7179]">Read-only Inspection</span>
+        <div className="flex-1 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-2xl p-4 shadow-inner flex flex-col min-h-[300px]">
+          <div className="flex items-center justify-between pb-3 mb-2 border-b border-[var(--md-sys-color-outline-variant)] text-xs">
+            <span className="text-[var(--md-sys-color-on-surface)] font-medium">Archive File Tree ({entries.length} items)</span>
+            <span className="font-mono text-[11px] text-[var(--md-sys-color-on-surface-variant)]">Read-only Inspection</span>
           </div>
 
           <div className="flex-1 overflow-y-auto space-y-1 pr-1 font-mono text-xs">
             {entries.map((entry, idx) => (
               <div
                 key={idx}
-                className="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[#2b2d30] text-[#c4c6d0] transition-colors"
+                className="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] transition-colors"
               >
                 <div className="flex items-center gap-2 truncate pr-2">
                   <M3Icon
                     name={entry.isDir ? 'folder' : entry.name.endsWith('.dex') ? 'memory' : entry.name.endsWith('.xml') ? 'code' : 'description'}
                     size={15}
-                    className={entry.isDir ? 'text-[#a8c7fa]' : 'text-[#8e9199]'}
+                    className={entry.isDir ? 'text-[var(--md-sys-color-primary)]' : 'text-[var(--md-sys-color-on-surface-variant)]'}
                   />
                   <span className="truncate">{entry.name}</span>
                 </div>
                 {!entry.isDir && entry.size > 0 && (
-                  <span className="text-[11px] text-[#6e7179] shrink-0 font-mono">
+                  <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] shrink-0 font-mono">
                     {formatBytes(entry.size)}
                   </span>
                 )}

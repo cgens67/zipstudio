@@ -444,9 +444,9 @@ export function Terminal({
                   onChange={(val) => setLogFilter(val)}
                   options={[
                     { value: 'all', label: t.allLogs, icon: 'list' },
-                    { value: 'error', label: t.errorsOnly, icon: 'error', iconColor: 'text-[#f2b8b5]' },
-                    { value: 'warn', label: t.warnings, icon: 'warning', iconColor: 'text-[#ffd54f]' },
-                    { value: 'log', label: t.infoLogs, icon: 'info', iconColor: 'text-[#a8c7fa]' },
+                    { value: 'error', label: t.errorsOnly, icon: 'error', iconColor: 'text-[#ba1a1a] dark:text-[#f2b8b5]' },
+                    { value: 'warn', label: t.warnings, icon: 'warning', iconColor: 'text-[#9a6700] dark:text-[#ffd54f]' },
+                    { value: 'log', label: t.infoLogs, icon: 'info', iconColor: 'text-[#0b57d0] dark:text-[#a8c7fa]' },
                   ]}
                 />
               </div>

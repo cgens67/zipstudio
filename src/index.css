@@ -53,6 +53,57 @@
     --md-motion-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
     --md-motion-emphasized: cubic-bezier(0.2, 0, 0, 1);
     --md-motion-decelerate: cubic-bezier(0.16, 1, 0.3, 1);
+
+    /* floor/material (--mtrl-*) Token Bridge — Light Theme */
+    --mtrl-ref-typeface-plain: var(--font-sans);
+    --mtrl-ref-typeface-brand: var(--font-sans);
+    --mtrl-sys-typescale-body-medium-font: var(--font-sans);
+    --mtrl-sys-color-primary: var(--md-sys-color-primary);
+    --mtrl-sys-color-on-primary: var(--md-sys-color-on-primary);
+    --mtrl-sys-color-primary-container: var(--md-sys-color-primary-container);
+    --mtrl-sys-color-on-primary-container: var(--md-sys-color-on-primary-container);
+    --mtrl-sys-color-secondary: var(--md-sys-color-secondary);
+    --mtrl-sys-color-on-secondary: var(--md-sys-color-on-secondary);
+    --mtrl-sys-color-secondary-container: var(--md-sys-color-secondary-container);
+    --mtrl-sys-color-on-secondary-container: var(--md-sys-color-on-secondary-container);
+    --mtrl-sys-color-tertiary: var(--md-sys-color-tertiary);
+    --mtrl-sys-color-on-tertiary: var(--md-sys-color-on-tertiary);
+    --mtrl-sys-color-tertiary-container: var(--md-sys-color-tertiary-container);
+    --mtrl-sys-color-on-tertiary-container: var(--md-sys-color-on-tertiary-container);
+    --mtrl-sys-color-error: var(--md-sys-color-error);
+    --mtrl-sys-color-on-error: var(--md-sys-color-on-error);
+    --mtrl-sys-color-error-container: var(--md-sys-color-error-container);
+    --mtrl-sys-color-on-error-container: var(--md-sys-color-on-error-container);
+    --mtrl-sys-color-success: var(--md-sys-color-tertiary);
+    --mtrl-sys-color-on-success: var(--md-sys-color-on-tertiary);
+    --mtrl-sys-color-warning: var(--md-sys-color-warning);
+    --mtrl-sys-color-on-warning: var(--md-sys-color-on-warning-container);
+    --mtrl-sys-color-info: var(--md-sys-color-primary);
+    --mtrl-sys-color-on-info: var(--md-sys-color-on-primary);
+    --mtrl-sys-color-surface: var(--md-sys-color-surface);
+    --mtrl-sys-color-surface-dim: var(--md-sys-color-surface-dim);
+    --mtrl-sys-color-surface-bright: var(--md-sys-color-surface-container-lowest);
+    --mtrl-sys-color-surface-variant: var(--md-sys-color-surface-container-highest);
+    --mtrl-sys-color-surface-container-lowest: var(--md-sys-color-surface-container-lowest);
+    --mtrl-sys-color-surface-container-low: var(--md-sys-color-surface-container-low);
+    --mtrl-sys-color-surface-container: var(--md-sys-color-surface-container);
+    --mtrl-sys-color-surface-container-high: var(--md-sys-color-surface-container-high);
+    --mtrl-sys-color-surface-container-highest: var(--md-sys-color-surface-container-highest);
+    --mtrl-sys-color-surface-tint: var(--md-sys-color-primary);
+    --mtrl-sys-color-on-surface: var(--md-sys-color-on-surface);
+    --mtrl-sys-color-on-surface-variant: var(--md-sys-color-on-surface-variant);
+    --mtrl-sys-color-outline: var(--md-sys-color-outline);
+    --mtrl-sys-color-outline-variant: var(--md-sys-color-outline-variant);
+    --mtrl-sys-color-scrim: var(--md-sys-color-scrim);
+    --mtrl-sys-color-shadow: #000000;
+    --mtrl-sys-color-inverse-surface: #2e3138;
+    --mtrl-sys-color-inverse-on-surface: #f0f2f8;
+    --mtrl-sys-color-inverse-primary: #a8c7fa;
+    --mtrl-sys-shape-corner-small: var(--md-sys-shape-corner-sm);
+    --mtrl-sys-shape-corner-medium: var(--md-sys-shape-corner-md);
+    --mtrl-sys-shape-corner-large: var(--md-sys-shape-corner-lg);
+    --mtrl-sys-shape-corner-extra-large: var(--md-sys-shape-corner-xl);
+    --mtrl-sys-shape-corner-full: var(--md-sys-shape-corner-full);
   }
 
   .dark,
@@ -92,6 +143,11 @@
     --md-sys-color-outline: #8a909b;
     --md-sys-color-outline-variant: #3b404c;
     --md-sys-color-scrim: #000000;
+
+    /* floor/material (--mtrl-*) Dark Theme Overrides */
+    --mtrl-sys-color-inverse-surface: #e3e6ed;
+    --mtrl-sys-color-inverse-on-surface: #191c20;
+    --mtrl-sys-color-inverse-primary: #0b57d0;
   }
 
   body {
@@ -369,7 +425,6 @@ a {
               transform 0.22s var(--md-spring-fast),
               background-color 0.16s ease,
               box-shadow 0.16s ease !important;
-  will-change: border-radius, transform;
 }
 
 .m3-play-pause-morph.is-paused {
@@ -404,7 +459,6 @@ a {
               border-color 0.16s ease,
               filter 0.16s ease,
               color 0.16s ease !important;
-  will-change: border-radius, transform;
 }
 
 .m3-morph-btn.min-h-\[32px\],
@@ -442,7 +496,6 @@ a {
               background-color 0.16s ease,
               box-shadow 0.16s ease,
               color 0.16s ease !important;
-  will-change: border-radius, transform;
 }
 
 .m3-icon-morph-btn.w-8 {
@@ -494,7 +547,6 @@ button:not(.no-morph):not(.m3-play-pause-morph):not(.m3-morph-btn):not(.m3-icon-
               box-shadow 0.15s ease,
               border-color 0.15s ease,
               color 0.15s ease !important;
-  will-change: border-radius, transform;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -688,51 +740,80 @@ button[aria-pressed="true"]:not(.no-morph):not(.m3-icon-morph-btn):not(.m3-morph
   animation: m3BackdropFadeOut 0.22s ease-in forwards !important;
 }
 
-/* Material 3 Switch Component tokens: strictly dark theme blue & charcoal, never baseline purple (#6750a4) */
-md-switch {
-  --md-sys-color-primary: #a8c7fa !important;
-  --md-sys-color-on-primary: #003062 !important;
-  --md-sys-color-primary-container: #00468b !important;
-  --md-sys-color-on-primary-container: #d6e3ff !important;
-  --md-sys-color-surface: #1e1f22 !important;
-  --md-sys-color-surface-container-highest: #2b2d30 !important;
-  --md-sys-color-outline: #8e9199 !important;
-
-  --md-switch-selected-handle-color: #003062 !important;
-  --md-switch-selected-hover-handle-color: #00224a !important;
-  --md-switch-selected-focus-handle-color: #003062 !important;
-  --md-switch-selected-pressed-handle-color: #001d3d !important;
-
-  --md-switch-selected-track-color: #a8c7fa !important;
-  --md-switch-selected-focus-track-color: #a8c7fa !important;
-  --md-switch-selected-hover-track-color: #c2e7ff !important;
-  --md-switch-selected-pressed-track-color: #79aef7 !important;
-
-  --md-switch-selected-icon-color: #003062 !important;
-  --md-switch-selected-hover-icon-color: #00224a !important;
-  --md-switch-selected-focus-icon-color: #003062 !important;
-  --md-switch-selected-pressed-icon-color: #001d3d !important;
-
-  --md-switch-unselected-track-color: #2b2d30 !important;
-  --md-switch-unselected-focus-track-color: #383a3e !important;
-  --md-switch-unselected-hover-track-color: #383a3e !important;
-  --md-switch-unselected-pressed-track-color: #43474e !important;
-
-  --md-switch-unselected-handle-color: #8e9199 !important;
-  --md-switch-unselected-hover-handle-color: #c4c6d0 !important;
-  --md-switch-unselected-focus-handle-color: #c4c6d0 !important;
-  --md-switch-unselected-pressed-handle-color: #e2e2e6 !important;
-
-  --md-switch-unselected-icon-color: #1e1f22 !important;
-  --md-switch-unselected-hover-icon-color: #1e1f22 !important;
-  --md-switch-unselected-focus-icon-color: #1e1f22 !important;
-  --md-switch-unselected-pressed-icon-color: #1e1f22 !important;
-
-  --md-switch-selected-ripple-color: #a8c7fa !important;
-  --md-switch-unselected-ripple-color: #8e9199 !important;
-  --md-ripple-hover-color: #a8c7fa !important;
-  --md-ripple-pressed-color: #a8c7fa !important;
-  --md-ripple-focus-color: #a8c7fa !important;
+/* floor/material custom element host layout helpers */
+m-button {
+  display: inline-flex;
+  vertical-align: middle;
+}
+m-button.w-full,
+m-button.flex-1 {
+  display: flex;
+}
+m-button.w-full::part(button),
+m-button.flex-1::part(button) {
+  width: 100%;
+  justify-content: center;
+}
+m-button.m3-btn-compact::part(button) {
+  height: 28px;
+  padding-inline: 10px;
+  font-size: 11px;
+}
+m-button.m3-btn-danger {
+  --mtrl-sys-color-primary: var(--md-sys-color-error);
+  --mtrl-sys-color-on-primary: var(--md-sys-color-on-error);
+}
+m-button.m3-btn-sm::part(button) {
+  height: 32px;
+  padding-inline: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+m-button.m3-btn-md::part(button) {
+  height: 40px;
+  padding-inline: 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+m-button.m3-btn-lg::part(button) {
+  height: 48px;
+  padding-inline: 22px;
+  font-size: 15px;
+  font-weight: 600;
+}
+m-icon-button {
+  display: inline-flex;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+m-icon-button.m3-icon-btn-md::part(icon-button) {
+  width: 36px;
+  height: 36px;
+}
+m-icon-button.m3-icon-btn-lg::part(icon-button) {
+  width: 44px;
+  height: 44px;
+}
+m-switch {
+  display: inline-flex;
+  vertical-align: middle;
+  flex-shrink: 0;
+  --mtrl-switch-width: 52px;
+}
+m-card {
+  display: block;
+}
+m-progress[variant="linear"] {
+  display: block;
+  width: 100%;
+}
+m-progress[variant="circular"] {
+  display: inline-flex;
+  vertical-align: middle;
+}
+m-loading-indicator {
+  display: inline-flex;
+  vertical-align: middle;
 }
 
 /* ==========================================================================
@@ -820,23 +901,6 @@ html.light ::-webkit-scrollbar-thumb {
 
 html.light ::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.38);
-}
-
-/* Light Mode Switch Component */
-html.light md-switch {
-  --md-sys-color-primary: #0b57d0 !important;
-  --md-sys-color-on-primary: #ffffff !important;
-  --md-sys-color-primary-container: #d3e3fd !important;
-  --md-sys-color-surface: #ffffff !important;
-  --md-sys-color-outline: #74777f !important;
-
-  --md-switch-selected-handle-color: #ffffff !important;
-  --md-switch-selected-track-color: #0b57d0 !important;
-  --md-switch-selected-icon-color: #0b57d0 !important;
-
-  --md-switch-unselected-track-color: #e0e2ec !important;
-  --md-switch-unselected-handle-color: #74777f !important;
-  --md-switch-unselected-icon-color: #ffffff !important;
 }
 
 /* ==========================================================================

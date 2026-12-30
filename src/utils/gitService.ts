@@ -385,6 +385,7 @@ export function computeWorkingTreeChanges(
     } else if (base && !curr) {
       diffs.push(computeFileDiff(path, base.content || '', null));
     } else if (base && curr) {
+      if (base === curr) continue;
       const isShaDiff = Boolean(base.sha && curr.sha && base.sha !== curr.sha);
       const isContentDiff = base.content !== curr.content;
       if (isShaDiff || isContentDiff) {

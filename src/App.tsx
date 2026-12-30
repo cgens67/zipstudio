@@ -40,7 +40,6 @@ import {
   M3LinearProgress,
   M3LoadingOverlay,
   M3MorphLoader,
-  M3WavyLinearProgress,
 } from './components/M3Components';
 import { M3Switch } from './components/M3Switch';
 import { Sidebar } from './components/Sidebar';
@@ -169,18 +168,6 @@ export default function App() {
   const [commitPushTask, setCommitPushTask] = useState<CommitPushProgress | null>(null);
   const commitPushAbortRef = useRef<AbortController | null>(null);
 
-  // Brief non-blocking expressive startup reveal
-  const [isBooting, setIsBooting] = useState(true);
-  const [bootFading, setBootFading] = useState(false);
-  useEffect(() => {
-    const fadeTimer = setTimeout(() => setBootFading(true), 260);
-    const doneTimer = setTimeout(() => setIsBooting(false), 520);
-    return () => {
-      clearTimeout(fadeTimer);
-      clearTimeout(doneTimer);
-    };
-  }, []);
-
   // Unsaved session persistence & prompt state
   const [pendingSession, setPendingSession] = useState<SavedSession | null>(null);
   const [backupBeforeRestore, setBackupBeforeRestore] = useState(true);
@@ -264,9 +251,11 @@ export default function App() {
       if (isLight) {
         document.documentElement.classList.add('light');
         document.documentElement.classList.remove('dark');
+        document.documentElement.setAttribute('data-theme-mode', 'light');
       } else {
         document.documentElement.classList.add('dark');
         document.documentElement.classList.remove('light');
+        document.documentElement.setAttribute('data-theme-mode', 'dark');
       }
     };
 
@@ -2009,15 +1998,18 @@ export default function App() {
     [isMobile]
   );
 
-  const handleCloseTab = (path: string) => {
-    const nextTabs = openTabs.filter((tab) => tab !== path);
-    setOpenTabs(nextTabs);
-    if (activeFilePath === path) {
-      setActiveFilePath(nextTabs[nextTabs.length - 1] || '');
-    }
-  };
+  const handleCloseTab = useCallback(
+    (path: string) => {
+      const nextTabs = openTabs.filter((tab) => tab !== path);
+      setOpenTabs(nextTabs);
+      if (activeFilePath === path) {
+        setActiveFilePath(nextTabs[nextTabs.length - 1] || '');
+      }
+    },
+    [openTabs, activeFilePath]
+  );
 
-  const handleUpdateContent = (path: string, newContent: string) => {
+  const handleUpdateContent = useCallback((path: string, newContent: string) => {
     setFiles((prev) => {
       const file = prev[path];
       if (!file) return prev;
@@ -2030,7 +2022,7 @@ export default function App() {
         },
       };
     });
-  };
+  }, []);
 
   const handleCreateFile = (path: string) => {
     const normalized = normalizePath(path);
@@ -2221,7 +2213,7 @@ export default function App() {
   };
 
   // Preview console messages
-  const handlePreviewConsole = (type: 'log' | 'warn' | 'error' | 'info', message: string) => {
+  const handlePreviewConsole = useCallback((type: 'log' | 'warn' | 'error' | 'info', message: string) => {
     setLogs((prev) => [
       ...prev,
       {
@@ -2231,7 +2223,7 @@ export default function App() {
         timestamp: Date.now(),
       },
     ]);
-  };
+  }, []);
 
   const tree = useMemo(() => buildFileTree(files), [files]);
 
@@ -2335,31 +2327,6 @@ export default function App() {
       cancelLabel={t.cancel}
       onCancel={() => commitPushAbortRef.current?.abort()}
     />
-  ) : null;
-
-  // Brief non-blocking expressive startup reveal
-  const bootSplash = isBooting ? (
-    <div
-      className={`fixed inset-0 z-[70] flex flex-col items-center justify-center bg-[var(--md-sys-color-surface-dim)] transition-opacity duration-300 pointer-events-none ${
-        bootFading ? 'opacity-0' : 'opacity-100'
-      }`}
-      aria-hidden={bootFading}
-    >
-      <div className="flex flex-col items-center gap-4 px-6">
-        <M3MorphLoader size={80} contained tone="primary" label="Loading ZipStudio" />
-        <div className="text-center">
-          <p className="text-base font-bold tracking-tight text-[var(--md-sys-color-on-surface)]">
-            {t.appName}
-          </p>
-          <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
-            Preparing your workspace…
-          </p>
-        </div>
-        <div className="w-52">
-          <M3WavyLinearProgress label="Initializing workspace" height={14} />
-        </div>
-      </div>
-    </div>
   ) : null;
 
   // -----------------------------------------------------------------
@@ -2505,6 +2472,7 @@ export default function App() {
               activeFile={files[activeFilePath] || null}
               activeFilePath={activeFilePath}
               t={t}
+              isActive={mobileTab === 'preview'}
               onConsoleMessage={handlePreviewConsole}
             />
           </div>
@@ -2712,7 +2680,6 @@ export default function App() {
         {dragOverlay}
         {zipOverlay}
         {commitOverlay}
-        {bootSplash}
       </div>
     );
   }
@@ -3099,6 +3066,7 @@ export default function App() {
                   activeFile={files[activeFilePath] || null}
                   activeFilePath={activeFilePath}
                   t={t}
+                  isActive={viewMode === 'preview' || viewMode === 'split'}
                   onConsoleMessage={handlePreviewConsole}
                   isMaximized={viewMode === 'preview'}
                   onMaximize={() => setViewMode(viewMode === 'preview' ? 'split' : 'preview')}
@@ -3200,7 +3168,6 @@ export default function App() {
       {dragOverlay}
       {zipOverlay}
       {commitOverlay}
-      {bootSplash}
     </div>
   );
 }

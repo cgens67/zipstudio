@@ -19,6 +19,7 @@ import { M3Switch } from './M3Switch';
 import { Translations, TRANSLATIONS } from '../utils/i18n';
 import { useDialogAnimation } from '../utils/useDialogAnimation';
 import { ImportFilesModal } from './ImportFilesModal';
+import { APP_VERSION } from '../utils/version';
 
 interface SidebarProps {
   tree: FileTreeNode[];
@@ -341,56 +342,56 @@ export function Sidebar({
       case 'gif':
       case 'webp':
       case 'svg':
-        return { icon: 'image', color: 'text-[#a8c7fa]' };
+        return { icon: 'image', color: 'text-[#0b57d0] dark:text-[#a8c7fa]' };
       case 'md':
       case 'markdown':
-        return { icon: 'article', color: 'text-[#a8c7fa]' };
+        return { icon: 'article', color: 'text-[#0b57d0] dark:text-[#a8c7fa]' };
       case 'apk':
       case 'aab':
       case 'xapk':
       case 'apks':
-        return { icon: 'android', color: 'text-[#3ddc84]' };
+        return { icon: 'android', color: 'text-[#146c2e] dark:text-[#3ddc84]' };
       case 'jar':
       case 'war':
       case 'ear':
-        return { icon: 'inventory_2', color: 'text-[#e44d26]' };
+        return { icon: 'inventory_2', color: 'text-[#c2410c] dark:text-[#e44d26]' };
       case 'so':
       case 'dylib':
       case 'dll':
       case 'dex':
-        return { icon: 'memory', color: 'text-[#c2e7ff]' };
+        return { icon: 'memory', color: 'text-[#00639b] dark:text-[#c2e7ff]' };
       case 'zip':
       case 'gz':
       case 'tar':
       case '7z':
       case 'rar':
-        return { icon: 'folder_zip', color: 'text-[#ffd54f]' };
+        return { icon: 'folder_zip', color: 'text-[#9a6700] dark:text-[#ffd54f]' };
       case 'ttf':
       case 'otf':
       case 'woff':
       case 'woff2':
       case 'eot':
-        return { icon: 'font_download', color: 'text-[#a8c7fa]' };
+        return { icon: 'font_download', color: 'text-[#0b57d0] dark:text-[#a8c7fa]' };
       case 'mp3':
       case 'wav':
       case 'ogg':
       case 'aac':
       case 'flac':
       case 'm4a':
-        return { icon: 'audiotrack', color: 'text-[#80cbc4]' };
+        return { icon: 'audiotrack', color: 'text-[#00695c] dark:text-[#80cbc4]' };
       case 'mp4':
       case 'webm':
       case 'mkv':
       case 'mov':
-        return { icon: 'videocam', color: 'text-[#ffb4ab]' };
+        return { icon: 'videocam', color: 'text-[#ba1a1a] dark:text-[#ffb4ab]' };
       case 'pdf':
-        return { icon: 'picture_as_pdf', color: 'text-[#ffb4ab]' };
+        return { icon: 'picture_as_pdf', color: 'text-[#ba1a1a] dark:text-[#ffb4ab]' };
       case 'db':
       case 'sqlite':
       case 'sqlite3':
-        return { icon: 'database', color: 'text-[#ffd54f]' };
+        return { icon: 'database', color: 'text-[#9a6700] dark:text-[#ffd54f]' };
       default:
-        return { icon: 'description', color: 'text-[#8e9199]' };
+        return { icon: 'description', color: 'text-[#5d6168] dark:text-[#8e9199]' };
     }
   };
 
@@ -733,6 +734,12 @@ export function Sidebar({
         ) : (
           filteredTree.map((node) => renderTreeNode(node))
         )}
+      </div>
+
+      {/* Subtle Workspace Version Strip */}
+      <div className="px-3 py-1.5 border-t border-[var(--md-sys-color-outline-variant)]/40 bg-[var(--md-sys-color-surface-container)]/40 flex items-center justify-between text-[11px] font-mono tabular-nums text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+        <span>{t.appName}</span>
+        <span>{APP_VERSION}</span>
       </div>
 
       {/* Custom Context Menu */}

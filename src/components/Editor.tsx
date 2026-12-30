@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, useDeferredValue } from 'react';
 import {
   VFile,
   getLanguageFromFile,
@@ -74,6 +74,7 @@ export function Editor({
   const activeFile = files[activeFilePath];
   const baseFile = baseFiles[activeFilePath];
   const [content, setContent] = useState(activeFile?.isBinary ? '' : (activeFile?.content || ''));
+  const deferredContent = useDeferredValue(content);
   const [cursorPos, setCursorPos] = useState({ line: 1, col: 1 });
   const [plainEnglishMode, setPlainEnglishMode] = useState(false);
   const [diffViewStyle, setDiffViewStyle] = useState<'inline' | 'side-by-side'>('inline');
@@ -81,6 +82,7 @@ export function Editor({
   const [wordWrap, setWordWrap] = useState(settings?.wordWrap ?? false);
   const [syntaxHighlighting, setSyntaxHighlighting] = useState(true);
   const [scrollTop, setScrollTop] = useState(0);
+  const scrollRafRef = useRef<number | null>(null);
 
   const showLineNumbers = settings?.lineNumbers !== false;
   const tabSize = settings?.tabSize ?? 2;
@@ -184,7 +186,7 @@ export function Editor({
   // Accurate file language detection using full filename and extension
   const lang = displayFile ? getLanguageFromFile(displayFile.name) : 'plaintext';
 
-  // Compute live FileDiff vs baseline for Diff Mode & Editor toolbar badge
+  // Compute live FileDiff vs baseline for Diff Mode & Editor toolbar badge (deferred for smooth typing)
   const fileDiff = useMemo(() => {
     if (!activeFilePath) return null;
     if (!activeFile && !baseFile) return null;
@@ -192,23 +194,23 @@ export function Editor({
     const currContent = activeFile
       ? activeFile.isBinary
         ? activeFile.content
-        : content
+        : deferredContent
       : null;
     if (origContent === currContent) return null;
     return computeFileDiff(activeFilePath, origContent, currContent);
-  }, [activeFilePath, activeFile, baseFile, content]);
+  }, [activeFilePath, activeFile, baseFile, deferredContent]);
 
   const isDiffActive = Boolean(diffMode && fileDiff);
 
-  // Syntax highlighted HTML generated via PrismJS
+  // Syntax highlighted HTML generated via PrismJS (deferred so typing never blocks the main thread)
   const highlightedHtml = useMemo(() => {
-    if (!content || activeFile?.isBinary || isDiffActive) return '';
-    return highlightCode(content, lang);
-  }, [content, lang, activeFile?.isBinary, isDiffActive]);
+    if (!deferredContent || activeFile?.isBinary || isDiffActive) return '';
+    return highlightCode(deferredContent, lang);
+  }, [deferredContent, lang, activeFile?.isBinary, isDiffActive]);
 
-  // Compute matches for in-file search
+  // Compute matches for in-file search (deferred)
   const matches = useMemo(() => {
-    if (!findQuery || !content || activeFile?.isBinary) return [];
+    if (!findQuery || !deferredContent || activeFile?.isBinary) return [];
     try {
       const escaped = findQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const pattern = matchWholeWord ? `\\b${escaped}\\b` : escaped;
@@ -216,8 +218,8 @@ export function Editor({
       const regex = new RegExp(pattern, flags);
       const results: Array<{ start: number; end: number; line: number }> = [];
       let match: RegExpExecArray | null;
-      while ((match = regex.exec(content)) !== null) {
-        const line = content.substring(0, match.index).split('\n').length;
+      while ((match = regex.exec(deferredContent)) !== null) {
+        const line = deferredContent.substring(0, match.index).split('\n').length;
         results.push({
           start: match.index,
           end: match.index + match[0].length,
@@ -229,7 +231,7 @@ export function Editor({
     } catch {
       return [];
     }
-  }, [findQuery, content, matchCase, matchWholeWord, activeFile?.isBinary]);
+  }, [findQuery, deferredContent, matchCase, matchWholeWord, activeFile?.isBinary]);
 
   // Adjust match index if matches count changes
   useEffect(() => {
@@ -240,16 +242,16 @@ export function Editor({
     }
   }, [matches, currentMatchIndex]);
 
-  // Compute exact document wrapping metrics for synchronized line numbers and scroll jumps
+  // Compute exact document wrapping metrics for synchronized line numbers and scroll jumps (deferred)
   const lineMetrics = useMemo(() => {
-    if (activeFile?.isBinary || !content) {
+    if (activeFile?.isBinary || !deferredContent) {
       return { rowsPerLine: [1], topOffsets: [0], totalVisualRows: 1 };
     }
     if (wordWrap && stageWidth > 32) {
       // Measure real browser-rendered line heights for files <= 2500 lines (zero drift)
-      const approxLineCount = content.split('\n').length;
+      const approxLineCount = deferredContent.split('\n').length;
       if (approxLineCount <= 2500) {
-        const exact = measureWrappedLineMetrics(content, {
+        const exact = measureWrappedLineMetrics(deferredContent, {
           stageWidth,
           paddingX: 24,
           fontFamily: resolvedFontFamily,
@@ -260,9 +262,9 @@ export function Editor({
         if (exact) return exact;
       }
     }
-    return computeDocumentLineMetrics(content, wordWrap, maxCols, tabSize);
+    return computeDocumentLineMetrics(deferredContent, wordWrap, maxCols, tabSize);
   }, [
-    content,
+    deferredContent,
     wordWrap,
     maxCols,
     tabSize,
@@ -519,21 +521,39 @@ export function Editor({
     }
   }, [targetLine, activeFilePath, activeFile, lineHeight, lineMetrics]);
 
-  const updateTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const historyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const collabTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (updateTimerRef.current) clearTimeout(updateTimerRef.current);
+      if (historyTimerRef.current) clearTimeout(historyTimerRef.current);
+      if (collabTimerRef.current) clearTimeout(collabTimerRef.current);
+      if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     setContent(val);
-    recordHistory(val);
     if (activeFilePath) {
+      if (historyTimerRef.current) clearTimeout(historyTimerRef.current);
+      historyTimerRef.current = setTimeout(() => {
+        recordHistory(val);
+      }, 300);
+
       if (updateTimerRef.current) clearTimeout(updateTimerRef.current);
       updateTimerRef.current = setTimeout(() => {
         onUpdateContent(activeFilePath, val);
-      }, 150);
+      }, 200);
 
-      // Real-time simultaneous edit broadcast with conflict resolution
+      // Debounced real-time edit broadcast to avoid serializing full file per keypress
       if (!isRemoteUpdatingRef.current && !activeFile?.isBinary) {
-        collabService.sendFileEdit(activeFilePath, val);
+        if (collabTimerRef.current) clearTimeout(collabTimerRef.current);
+        collabTimerRef.current = setTimeout(() => {
+          collabService.sendFileEdit(activeFilePath, val);
+        }, 250);
       }
     }
   };
@@ -617,8 +637,8 @@ export function Editor({
   // Trilingual plain language explanation (only computed if plainEnglishMode is open)
   const explanation = useMemo(() => {
     if (!plainEnglishMode || !activeFile || activeFile.isBinary) return null;
-    return explainCodeInPlainEnglish(activeFile.name, content, currentLang);
-  }, [plainEnglishMode, activeFile?.name, activeFile?.isBinary, content, currentLang]);
+    return explainCodeInPlainEnglish(activeFile.name, deferredContent, currentLang);
+  }, [plainEnglishMode, activeFile?.name, activeFile?.isBinary, deferredContent, currentLang]);
 
   if (!displayFile) {
     return (
@@ -704,20 +724,20 @@ export function Editor({
 
           {/* Live Collaborators in this file */}
           {remoteCursors.length > 0 && (
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#121316] border border-[#43474e]/40 shrink-0">
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container-highest)] border border-[var(--md-sys-color-outline-variant)] shrink-0">
               <div className="flex -space-x-1.5 overflow-hidden">
                 {remoteCursors.map((c) => (
                   <div
                     key={c.peerId}
                     style={{ backgroundColor: c.color }}
                     title={`${c.name} (Line ${c.line})`}
-                    className="w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold text-[#001d3d] ring-1 ring-[#1e1f22]"
+                    className="no-morph w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold text-[#001d3d] ring-1 ring-[var(--md-sys-color-surface)]"
                   >
                     {c.name.charAt(0).toUpperCase()}
                   </div>
                 ))}
               </div>
-              <span className="text-[10px] text-[#a8c7fa] font-mono">
+              <span className="text-[10px] text-[var(--md-sys-color-primary)] font-mono font-medium">
                 {remoteCursors.length} {remoteCursors.length === 1 ? 'co-editor' : 'co-editors'}
               </span>
             </div>
@@ -725,8 +745,8 @@ export function Editor({
 
           {/* Conflict resolution / real-time sync notification */}
           {collabNotice && (
-            <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#00468b]/50 border border-[#a8c7fa]/40 text-[#a8c7fa] text-[10px] font-medium shrink-0 animate-pulse">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#3ddc84]" />
+            <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--md-sys-color-primary-container)] border border-[var(--md-sys-color-primary)]/30 text-[var(--md-sys-color-on-primary-container)] text-[10px] font-medium shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#146c2e] dark:bg-[#3ddc84]" />
               <span>{collabNotice}</span>
             </div>
           )}
@@ -871,24 +891,28 @@ export function Editor({
 
       {/* Trilingual Plain Language Explanation Banner */}
       {plainEnglishMode && explanation && (
-        <div className="bg-[#18191c] border-b border-[#a8c7fa]/30 p-3.5 animate-fadeIn shrink-0">
+        <div className="bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)] p-3.5 animate-fadeIn shrink-0">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex-1">
-              <div className="flex items-center gap-2 mb-1">
-                <span className="px-2 py-0.5 rounded-full bg-[#00468b] text-[#d6e3ff] text-[11px] font-semibold flex items-center gap-1">
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                <span className="px-2 py-0.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[11px] font-semibold inline-flex items-center gap-1 shrink-0">
                   <M3Icon name="psychology" size={14} />
                   {t.plainEnglish}
                 </span>
-                <h4 className="text-xs font-bold text-white">{explanation.title}</h4>
+                <h4 className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                  {explanation.title}
+                </h4>
               </div>
-              <p className="text-xs text-[#a8c7fa] italic mb-2">
+              <p className="text-xs text-[var(--md-sys-color-primary)] italic mb-2 leading-relaxed">
                 &ldquo;{explanation.simpleAnalogy}&rdquo;
               </p>
-              <p className="text-xs text-[#c4c6d0] mb-2">{explanation.whatItDoes}</p>
-              <ul className="space-y-1 text-xs text-[#8e9199]">
+              <p className="text-xs text-[var(--md-sys-color-on-surface)]/90 mb-2 leading-relaxed">
+                {explanation.whatItDoes}
+              </p>
+              <ul className="space-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                 {explanation.details.map((d, idx) => (
-                  <li key={idx} className="flex items-center gap-1.5">
-                    <M3Icon name="check_circle" size={12} className="text-[#a8c7fa]" />
+                  <li key={idx} className="flex items-start gap-1.5">
+                    <M3Icon name="check_circle" size={14} className="text-[var(--md-sys-color-primary)] shrink-0 mt-0.5" />
                     <span>{d}</span>
                   </li>
                 ))}
@@ -950,7 +974,14 @@ export function Editor({
             {/* Single Unified Scroll Container locking Gutter, <pre>, and <textarea> */}
             <div
               ref={scrollContainerRef}
-              onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+              onScroll={(e) => {
+                const nextTop = e.currentTarget.scrollTop;
+                if (scrollRafRef.current !== null) return;
+                scrollRafRef.current = requestAnimationFrame(() => {
+                  scrollRafRef.current = null;
+                  setScrollTop(nextTop);
+                });
+              }}
               className="flex-1 w-full h-full min-h-0 overflow-auto relative"
             >
               {/* Inner auto-height flex row so tall documents are NEVER clamped to viewport height */}
@@ -988,9 +1019,9 @@ export function Editor({
                               height: `${rows * lineHeight}px`,
                               lineHeight: `${lineHeight}px`,
                             }}
-                            className={`transition-colors cursor-pointer rounded-xs px-1 hover:text-white hover:bg-white/10 ${
+                            className={`transition-colors cursor-pointer rounded-xs px-1 hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-on-surface)]/10 ${
                               isCurrentLine
-                                ? 'text-[#a8c7fa] font-bold bg-[#a8c7fa]/20'
+                                ? 'text-[var(--md-sys-color-primary)] font-bold bg-[var(--md-sys-color-primary-container)]/60'
                                 : 'text-[#6e7179]'
                             }`}
                           >
@@ -1185,13 +1216,13 @@ export function Editor({
 
             {/* Floating Material 3 In-File Search Bar (pinned cleanly over viewport) */}
             {showFindBar && (
-                <div className="absolute top-2 right-4 z-30 max-w-sm w-[92%] sm:w-80 bg-[#1e1f22]/95 backdrop-blur-md border border-[#a8c7fa]/40 rounded-xl p-2 shadow-2xl animate-fadeIn">
+                <div className="absolute top-2 right-4 z-30 max-w-sm w-[92%] sm:w-80 bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] rounded-xl p-2 shadow-xl animate-fadeIn">
                   {/* Find Row */}
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setIsReplaceOpen(!isReplaceOpen)}
-                      className="p-1 rounded text-[#8e9199] hover:text-white cursor-pointer"
+                      className="p-1 rounded text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer"
                       title={t.replaceInFile}
                     >
                       <M3Icon
@@ -1200,7 +1231,7 @@ export function Editor({
                       />
                     </button>
 
-                    <div className="flex-1 relative flex items-center bg-[#121316] rounded-lg border border-[#43474e]/50 px-2 py-1">
+                    <div className="flex-1 relative flex items-center bg-[var(--md-sys-color-surface-container-lowest)] rounded-lg border border-[var(--md-sys-color-outline-variant)] px-2 py-1">
                       <input
                         ref={findInputRef}
                         type="text"
@@ -1221,10 +1252,10 @@ export function Editor({
                           }
                         }}
                         placeholder={`${t.findInFile}...`}
-                        className="w-full bg-transparent border-none text-xs text-[#e2e2e6] focus:outline-none font-mono"
+                        className="w-full bg-transparent border-none text-xs text-[var(--md-sys-color-on-surface)] placeholder-[var(--md-sys-color-on-surface-variant)]/70 focus:outline-none font-mono"
                       />
                       {findQuery && (
-                        <span className="text-[10px] text-[#8e9199] font-mono shrink-0 pl-1 select-none">
+                        <span className="text-[10px] text-[var(--md-sys-color-on-surface-variant)] font-mono shrink-0 pl-1 select-none">
                           {matches.length > 0
                             ? `${currentMatchIndex + 1}/${matches.length}`
                             : t.noMatches}
@@ -1254,8 +1285,8 @@ export function Editor({
                       onClick={() => setMatchCase(!matchCase)}
                       className={`w-6 h-6 rounded flex items-center justify-center font-mono text-xs cursor-pointer transition-colors ${
                         matchCase
-                          ? 'bg-[#a8c7fa] text-[#003062] font-bold'
-                          : 'text-[#8e9199] hover:text-white'
+                          ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-bold'
+                          : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)]'
                       }`}
                       title={t.matchCase}
                     >
@@ -1268,8 +1299,8 @@ export function Editor({
                       onClick={() => setMatchWholeWord(!matchWholeWord)}
                       className={`w-6 h-6 rounded flex items-center justify-center font-mono text-[10px] cursor-pointer transition-colors ${
                         matchWholeWord
-                          ? 'bg-[#a8c7fa] text-[#003062] font-bold'
-                          : 'text-[#8e9199] hover:text-white'
+                          ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-bold'
+                          : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-highest)]'
                       }`}
                       title={t.matchWholeWord}
                     >
@@ -1291,7 +1322,7 @@ export function Editor({
                   {/* Expandable Replace Row */}
                   {isReplaceOpen && (
                     <div className="flex items-center gap-1.5 mt-2 pl-6 animate-fadeIn">
-                      <div className="flex-1 bg-[#121316] rounded-lg border border-[#43474e]/50 px-2 py-1">
+                      <div className="flex-1 bg-[var(--md-sys-color-surface-container-lowest)] rounded-lg border border-[var(--md-sys-color-outline-variant)] px-2 py-1">
                         <input
                           type="text"
                           value={replaceQuery}
@@ -1303,7 +1334,7 @@ export function Editor({
                             }
                           }}
                           placeholder={`${t.replaceInFile}...`}
-                          className="w-full bg-transparent border-none text-xs text-[#e2e2e6] focus:outline-none font-mono"
+                          className="w-full bg-transparent border-none text-xs text-[var(--md-sys-color-on-surface)] placeholder-[var(--md-sys-color-on-surface-variant)]/70 focus:outline-none font-mono"
                         />
                       </div>
 
